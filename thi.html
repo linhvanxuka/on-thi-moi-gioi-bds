@@ -24,6 +24,39 @@
       font-weight: 700;
     }
     .dot-picked { background: #3b82f6; }
+    .q-actions-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+      flex-wrap: wrap;
+    }
+    .btn-flag {
+      border: 1px solid #d1d5db;
+      background: #f8fafc;
+      color: #6b7280;
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 0.8rem;
+      cursor: pointer;
+    }
+    .btn-flag.is-flagged {
+      background: #fef3c7;
+      border-color: #fcd34d;
+      color: #b45309;
+      font-weight: 700;
+    }
+    .nav-cell.is-flagged-nav {
+      box-shadow: inset 0 0 0 2px #f59e0b;
+    }
+    .thi-bank-bar {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      flex-wrap: wrap;
+      margin-top: 10px;
+    }
     .btn-submit-exam {
       background: #0f766e;
       color: #fff;
@@ -91,9 +124,17 @@
         <div>
           <h2>Chế độ Thi Thật (Nộp bài mới chấm điểm)</h2>
           <p>
-            Khi tích chọn đáp án, hệ thống <strong>chỉ ghi nhớ lựa chọn</strong> (cho phép sửa lại thoải mái).
-            Kết quả và giải thích chỉ hiển thị sau khi bạn bấm <strong>🏁 Kết thúc &amp; Nộp bài</strong> hoặc khi <strong>hết giờ</strong>.
+            Khi tích chọn đáp án, hệ thống <strong>chỉ ghi nhớ lựa chọn</strong> (cho phép sửa lại thoải mái) và hỗ trợ <strong>⭐ Đánh dấu 50/50</strong>.
+            Kết quả chỉ hiển thị sau khi bạn bấm <strong>🏁 Kết thúc &amp; Nộp bài</strong> hoặc khi <strong>hết giờ</strong>.
           </p>
+          <div class="thi-bank-bar">
+            <span class="stat-chip stat-wrong">Sai tích lũy: <strong id="bank-wrong-cnt">0</strong></span>
+            <span class="stat-chip" style="background:#fef3c7; color:#b45309; border:1px solid #fcd34d;">Phân vân 50/50: <strong id="bank-flag-cnt">0</strong></span>
+            <button class="btn btn-warning btn-sm" id="btn-home-retry-wrong" disabled>Thi lại câu sai</button>
+            <button class="btn btn-secondary btn-sm" id="btn-home-retry-flag" disabled>Thi lại câu 50/50</button>
+            <button class="btn btn-primary btn-sm" id="btn-home-retry-focus" disabled>Thi lại Sai + 50/50</button>
+            <button class="btn btn-outline btn-sm" id="btn-home-clear-bank" title="Xóa danh sách Sai & 50/50">🗑️ Xóa</button>
+          </div>
         </div>
       </div>
 
@@ -158,9 +199,15 @@
             <p id="finish-summary-text"></p>
             <div class="finish-actions">
               <button class="btn btn-primary" id="btn-retry-wrong-session" style="display: none;">
-                Thi lại các câu sai trong bài này
+                Làm lại các câu sai
               </button>
-              <button class="btn btn-secondary" onclick="resetCurrentQuiz()">Làm lại toàn bộ đề</button>
+              <button class="btn btn-warning" id="btn-retry-flagged-session" style="display: none;">
+                Làm lại các câu 50/50
+              </button>
+              <button class="btn btn-primary" id="btn-retry-focus-session" style="display: none;">
+                Làm lại Sai + 50/50
+              </button>
+              <button class="btn btn-secondary" onclick="resetCurrentQuiz()">Làm lại tất cả</button>
               <button class="btn btn-outline" onclick="goHome()">Về trang chọn đề</button>
             </div>
           </div>

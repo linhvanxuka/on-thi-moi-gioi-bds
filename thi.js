@@ -1,10 +1,26 @@
 (() => {
   const DATA = window.EXAM_DATA;
   const DRAFT_KEY = "bds_exam_thi_draft_v1";
+  const BANK_KEY = "bds_exam_thi_bank_v1";
+
+  function loadBank() {
+    try {
+      const raw = localStorage.getItem(BANK_KEY);
+      if (raw) {
+        const p = JSON.parse(raw);
+        return { wrong: new Set(p.wrong || []), flagged: new Set(p.flagged || []) };
+      }
+    } catch {}
+    return { wrong: new Set(), flagged: new Set() };
+  }
+
+  const bank = loadBank();
 
   const state = {
     questions: [],
     answers: {}, // { [qId]: "A" | "B" | "C" | "D" }
+    wrongIds: bank.wrong,
+    flaggedIds: bank.flagged,
     currentIndex: 0,
     viewMode: "focus",
     quizTitle: "",
@@ -14,6 +30,29 @@
     isSubmitted: false,
     isExpired: false,
   };
+
+  function saveBank() {
+    try {
+      localStorage.setItem(
+        BANK_KEY,
+        JSON.stringify({ wrong: [...state.wrongIds], flagged: [...state.flaggedIds] })
+      );
+    } catch {}
+    updateHomeBankUI();
+  }
+
+  function updateHomeBankUI() {
+    const wCnt = state.wrongIds.size;
+    const fCnt = state.flaggedIds.size;
+    const focusCnt = new Set([...state.wrongIds, ...state.flaggedIds]).size;
+    const wEl = document.getElementById("bank-wrong-cnt");
+    if (!wEl) return;
+    wEl.textContent = wCnt;
+    document.getElementById("bank-flag-cnt").textContent = fCnt;
+    document.getElementById("btn-home-retry-wrong").disabled = wCnt === 0;
+    document.getElementById("btn-home-retry-flag").disabled = fCnt === 0;
+    document.getElementById("btn-home-retry-focus").disabled = focusCnt === 0;
+  }
 
   function escapeHtml(str) {
     return String(str)
@@ -132,6 +171,7 @@
       .join("");
 
     checkResumeBanner();
+    updateHomeBankUI();
   }
 
   function stopTimer() {
@@ -304,6 +344,14 @@
     clearDraft();
     state.isSubmitted = true;
 
+    for (const q of state.questions) {
+      const p = state.answers[q.id];
+      if (!q.answer) continue;
+      if (p && p === q.answer) state.wrongIds.delete(q.id);
+      else if (p && p !== q.answer) state.wrongIds.add(q.id);
+    }
+    saveBank();
+
     document.getElementById("btn-finish-exam").style.display = "none";
     document.getElementById("btn-finish-exam-toolbar").style.display = "none";
     document.getElementById("nav-legend").innerHTML =
@@ -316,9 +364,17 @@
       : "🏁 Đã nộp bài & Chấm điểm!";
 
     const pct = st.total > 0 ? Math.round((st.correct / st.total) * 100) : 0;
+    const sessionFlagged = state.questions.filter((q) => state.flaggedIds.has(q.id)).length;
+    const sessionFocus = new Set([
+      ...state.questions.filter((q) => state.answers[q.id] && q.answer && state.answers[q.id] !== q.answer).map((q) => q.id),
+      ...state.questions.filter((q) => state.flaggedIds.has(q.id)).map((q) => q.id),
+    ]).size;
+
     document.getElementById("finish-summary-text").innerHTML =
       `Điểm số của bạn: <strong>${st.correct} / ${st.total} điểm</strong> (${pct}%) • Đúng ${st.correct} câu, Sai ${st.wrong} câu, Bỏ trống ${st.remain} câu.`;
     document.getElementById("btn-retry-wrong-session").style.display = st.wrong > 0 ? "inline-flex" : "none";
+    document.getElementById("btn-retry-flagged-session").style.display = sessionFlagged > 0 ? "inline-flex" : "none";
+    document.getElementById("btn-retry-focus-session").style.display = sessionFocus > 0 ? "inline-flex" : "none";
 
     renderQuiz();
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -383,17 +439,35 @@
       })
       .join("");
 
+    const isFlagged = state.flaggedIds.has(q.id);
     return `
       <article class="question-card" id="q-card-${idx}">
-        <div class="question-meta">
-          <span class="q-badge">Câu ${idx + 1} / ${state.questions.length} (Gốc: Câu ${q.num})</span>
-          <span>${escapeHtml(q.sectionTitle)}</span>
+        <div class="q-actions-row">
+          <div class="question-meta" style="margin-bottom:0;">
+            <span class="q-badge">Câu ${idx + 1} / ${state.questions.length} (Gốc: Câu ${q.num})</span>
+            <span>${escapeHtml(q.sectionTitle)}</span>
+          </div>
+          <button class="btn-flag ${isFlagged ? "is-flagged" : ""}" onclick="toggleFlag('${q.id}', ${idx})">
+            ${isFlagged ? "⭐ Đã đánh dấu 50/50" : "☆ Đánh dấu 50/50"}
+          </button>
         </div>
         <p class="question-text">${escapeHtml(q.question)}</p>
         <div class="options-list">${optionsHtml}</div>
         ${buildFeedbackHtml(q, picked)}
       </article>`;
   }
+
+  window.toggleFlag = function (qId, idx) {
+    if (state.flaggedIds.has(qId)) state.flaggedIds.delete(qId);
+    else state.flaggedIds.add(qId);
+    saveBank();
+    if (state.viewMode === "focus") renderFocus();
+    else {
+      const el = document.querySelector(`#list-container #q-card-${idx}`);
+      if (el) el.outerHTML = buildQuestionCardHtml(state.questions[idx], idx);
+    }
+    renderNavGrid();
+  };
 
   window.selectAnswer = function (qId, choice, idx) {
     if (state.isSubmitted) return;
@@ -442,6 +516,7 @@
         const picked = state.answers[q.id];
         const classes = ["nav-cell"];
         if (state.viewMode === "focus" && idx === state.currentIndex) classes.push("is-current");
+        if (state.flaggedIds.has(q.id)) classes.push("is-flagged-nav");
         if (!state.isSubmitted) {
           if (picked) classes.push("is-picked");
         } else if (picked) {
@@ -513,11 +588,49 @@
   document.getElementById("btn-discard-resume").addEventListener("click", () => {
     clearDraft();
     checkResumeBanner();
+    updateHomeBankUI();
   });
 
   document.getElementById("btn-retry-wrong-session").addEventListener("click", () => {
     const wrongQs = state.questions.filter((q) => state.answers[q.id] && q.answer && state.answers[q.id] !== q.answer);
     if (wrongQs.length) launchQuiz(wrongQs, `Thi lại các câu sai (${wrongQs.length} câu)`, 0);
+  });
+
+  document.getElementById("btn-retry-flagged-session").addEventListener("click", () => {
+    const flagQs = state.questions.filter((q) => state.flaggedIds.has(q.id));
+    if (flagQs.length) launchQuiz(flagQs, `Thi lại các câu 50/50 (${flagQs.length} câu)`, 0);
+  });
+
+  document.getElementById("btn-retry-focus-session").addEventListener("click", () => {
+    const focusSet = new Set([
+      ...state.questions.filter((q) => state.answers[q.id] && q.answer && state.answers[q.id] !== q.answer).map((q) => q.id),
+      ...state.questions.filter((q) => state.flaggedIds.has(q.id)).map((q) => q.id),
+    ]);
+    const focusQs = state.questions.filter((q) => focusSet.has(q.id));
+    if (focusQs.length) launchQuiz(focusQs, `Thi lại Sai + 50/50 (${focusQs.length} câu)`, 0);
+  });
+
+  document.getElementById("btn-home-retry-wrong").addEventListener("click", () => {
+    const qs = [...state.wrongIds].map(findQuestionById).filter(Boolean);
+    if (qs.length) launchQuiz(qs, `Thi lại câu sai tích lũy (${qs.length} câu)`, 0);
+  });
+
+  document.getElementById("btn-home-retry-flag").addEventListener("click", () => {
+    const qs = [...state.flaggedIds].map(findQuestionById).filter(Boolean);
+    if (qs.length) launchQuiz(qs, `Thi lại câu 50/50 (${qs.length} câu)`, 0);
+  });
+
+  document.getElementById("btn-home-retry-focus").addEventListener("click", () => {
+    const set = new Set([...state.wrongIds, ...state.flaggedIds]);
+    const qs = [...set].map(findQuestionById).filter(Boolean);
+    if (qs.length) launchQuiz(qs, `Thi lại Sai + 50/50 (${qs.length} câu)`, 0);
+  });
+
+  document.getElementById("btn-home-clear-bank").addEventListener("click", () => {
+    if (!confirm("Xóa toàn bộ danh sách câu Sai & 50/50 đã lưu trong Bản Thi Thử?")) return;
+    state.wrongIds.clear();
+    state.flaggedIds.clear();
+    saveBank();
   });
 
   document.addEventListener("keydown", (e) => {
