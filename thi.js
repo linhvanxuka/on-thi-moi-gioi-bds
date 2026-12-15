@@ -347,8 +347,8 @@
     for (const q of state.questions) {
       const p = state.answers[q.id];
       if (!q.answer) continue;
-      if (p && p === q.answer) state.wrongIds.delete(q.id);
-      else if (p && p !== q.answer) state.wrongIds.add(q.id);
+      // Giữ nguyên câu đã từng sai trong Sổ tay để tránh sót khi ăn may đúng 1 lần; chỉ xóa khi người dùng tự bấm ➖ Xóa
+      if (p && p !== q.answer) state.wrongIds.add(q.id);
     }
     saveBank();
 
@@ -624,6 +624,64 @@
     const set = new Set([...state.wrongIds, ...state.flaggedIds]);
     const qs = [...set].map(findQuestionById).filter(Boolean);
     if (qs.length) launchQuiz(qs, `Thi lại Sai + 50/50 (${qs.length} câu)`, 0);
+  });
+
+  function renderWrongNotebook() {
+    const body = document.getElementById("wrong-notebook-body");
+    const retryBtn = document.getElementById("btn-modal-retry-wrong");
+    const qs = [...state.wrongIds].map(findQuestionById).filter(Boolean);
+    retryBtn.disabled = qs.length === 0;
+    if (qs.length === 0) {
+      body.innerHTML = `<p style="color:#6b7280; text-align:center; padding:24px 0;">🎉 Sổ tay câu sai đang trống! Khi nào làm sai câu nào, câu đó sẽ tự động lưu vào đây để bạn ôn kỹ.</p>`;
+      return;
+    }
+    const rows = qs
+      .map(
+        (q, i) => `
+      <tr>
+        <td style="white-space:nowrap;"><strong>#${i + 1}</strong><br><small style="color:#6b7280;">Câu ${q.num}</small></td>
+        <td>
+          <div style="font-size:0.78rem; color:#2563eb; font-weight:600; margin-bottom:4px;">${escapeHtml(q.sectionTitle)}</div>
+          <div style="font-weight:600; margin-bottom:6px;">${escapeHtml(q.question)}</div>
+          <div style="color:#15803d;">✅ <strong>${q.answer}.</strong> ${escapeHtml(q.options[q.answer] || "")}</div>
+          ${q.ref ? `<div style="font-size:0.8rem; color:#6b7280; margin-top:3px;">📚 ${escapeHtml(q.ref)}</div>` : ""}
+        </td>
+        <td style="text-align:center; vertical-align:middle;">
+          <button class="btn-remove-row" onclick="removeWrongFromNotebook('${q.id}')" title="Đã thuộc, xóa khỏi bảng câu sai">➖ Xóa</button>
+        </td>
+      </tr>`
+      )
+      .join("");
+    body.innerHTML = `
+      <p style="margin-top:0; color:#4b5563;">Đang lưu <strong>${qs.length} câu</strong>. Câu làm đúng lại vẫn được giữ ở đây để bạn ôn kỹ — khi nào chắc chắn không sai nữa thì bấm <strong>➖ Xóa</strong>.</p>
+      <table class="wrong-table">
+        <thead><tr><th>STT</th><th>Câu hỏi &amp; Đáp án đúng</th><th>Thao tác</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>`;
+  }
+
+  window.removeWrongFromNotebook = function (qId) {
+    state.wrongIds.delete(qId);
+    saveBank();
+    renderWrongNotebook();
+  };
+
+  document.getElementById("btn-open-wrong-notebook").addEventListener("click", () => {
+    renderWrongNotebook();
+    document.getElementById("wrong-notebook-modal").style.display = "flex";
+  });
+  document.getElementById("btn-close-wrong-notebook").addEventListener("click", () => {
+    document.getElementById("wrong-notebook-modal").style.display = "none";
+  });
+  document.getElementById("wrong-notebook-modal").addEventListener("click", (e) => {
+    if (e.target.id === "wrong-notebook-modal") e.target.style.display = "none";
+  });
+  document.getElementById("btn-modal-retry-wrong").addEventListener("click", () => {
+    const qs = [...state.wrongIds].map(findQuestionById).filter(Boolean);
+    if (qs.length) {
+      document.getElementById("wrong-notebook-modal").style.display = "none";
+      launchQuiz(qs, `Thi lại Sổ tay câu sai (${qs.length} câu)`, 0);
+    }
   });
 
   document.getElementById("btn-home-clear-bank").addEventListener("click", () => {
