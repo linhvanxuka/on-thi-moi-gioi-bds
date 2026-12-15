@@ -463,7 +463,7 @@
   }
 
   function renderSingleCard(idx) {
-    const el = document.getElementById(`q-card-${idx}`);
+    const el = document.querySelector(`#list-container #q-card-${idx}`);
     const q = state.questions[idx];
     if (el && q) el.outerHTML = buildQuestionCardHtml(q, idx, false);
   }
@@ -555,9 +555,11 @@
     if (state.viewMode === "focus") {
       focusEl.style.display = "block";
       listEl.style.display = "none";
+      listEl.innerHTML = "";
       renderFocus();
     } else {
       focusEl.style.display = "none";
+      focusEl.innerHTML = "";
       listEl.style.display = "block";
       renderList();
     }
