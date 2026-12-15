@@ -201,6 +201,14 @@
         </div>
       </div>
 
+      <div id="live-retry-bar" class="live-retry-bar" style="display: none;">
+        <span class="live-retry-label">⚡ Ôn lại ngay trong bài này:</span>
+        <button class="btn btn-warning btn-sm" id="btn-live-retry-wrong" disabled>🔁 Làm lại các câu sai (0)</button>
+        <button class="btn btn-secondary btn-sm" id="btn-live-retry-flagged" disabled>⭐ Làm lại các câu 50/50 (0)</button>
+        <button class="btn btn-primary btn-sm" id="btn-live-retry-focus" disabled>🎯 Làm lại Sai + 50/50 (0)</button>
+        <button class="btn btn-outline btn-sm" onclick="resetCurrentQuiz()">🔄 Làm lại toàn bộ đề</button>
+      </div>
+
       <div class="quiz-layout">
         <div class="quiz-main">
           <div id="focus-container"></div>

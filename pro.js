@@ -330,6 +330,7 @@
     saveProState();
     if (state.viewMode === "focus") renderFocus();
     else renderSingleCard(idx);
+    updateLiveRetryBar();
   };
 
   window.selectAnswer = function (qId, optKey, idx) {
@@ -486,6 +487,34 @@
     document.getElementById("score-value").textContent = correct;
     document.getElementById("score-total").textContent = state.questions.length;
     document.getElementById("sidebar-progress").textContent = `${answered}/${state.questions.length}`;
+    updateLiveRetryBar();
+  }
+
+  function updateLiveRetryBar() {
+    const bar = document.getElementById("live-retry-bar");
+    if (!bar) return;
+    const sessionWrong = state.questions.filter((q) => state.answers[q.id] && q.answer && state.answers[q.id] !== q.answer);
+    const sessionFlagged = state.questions.filter((q) => state.flaggedIds.has(q.id));
+    const focusSet = new Set([...sessionWrong.map((q) => q.id), ...sessionFlagged.map((q) => q.id)]);
+
+    if (sessionWrong.length === 0 && sessionFlagged.length === 0) {
+      bar.style.display = "none";
+      return;
+    }
+
+    bar.style.display = "flex";
+    const btnW = document.getElementById("btn-live-retry-wrong");
+    const btnF = document.getElementById("btn-live-retry-flagged");
+    const btnM = document.getElementById("btn-live-retry-focus");
+
+    btnW.textContent = `🔁 Làm lại các câu sai (${sessionWrong.length})`;
+    btnW.disabled = sessionWrong.length === 0;
+
+    btnF.textContent = `⭐ Làm lại các câu 50/50 (${sessionFlagged.length})`;
+    btnF.disabled = sessionFlagged.length === 0;
+
+    btnM.textContent = `🎯 Làm lại Sai + 50/50 (${focusSet.size})`;
+    btnM.disabled = focusSet.size === 0;
   }
 
   function checkFinish() {
@@ -746,6 +775,25 @@
   });
   document.querySelectorAll("[data-nb]").forEach((btn) => {
     btn.addEventListener("click", () => renderNotebookModal(btn.dataset.nb));
+  });
+
+  document.getElementById("btn-live-retry-wrong").addEventListener("click", () => {
+    const qs = state.questions.filter((q) => state.answers[q.id] && q.answer && state.answers[q.id] !== q.answer);
+    if (qs.length) launchQuiz(qs, `Làm lại các câu sai (${qs.length} câu)`);
+  });
+
+  document.getElementById("btn-live-retry-flagged").addEventListener("click", () => {
+    const qs = state.questions.filter((q) => state.flaggedIds.has(q.id));
+    if (qs.length) launchQuiz(qs, `Làm lại các câu 50/50 (${qs.length} câu)`);
+  });
+
+  document.getElementById("btn-live-retry-focus").addEventListener("click", () => {
+    const set = new Set([
+      ...state.questions.filter((q) => state.answers[q.id] && q.answer && state.answers[q.id] !== q.answer).map((q) => q.id),
+      ...state.questions.filter((q) => state.flaggedIds.has(q.id)).map((q) => q.id),
+    ]);
+    const qs = state.questions.filter((q) => set.has(q.id));
+    if (qs.length) launchQuiz(qs, `Làm lại Sai + 50/50 (${qs.length} câu)`);
   });
 
   document.getElementById("btn-retry-flagged-session").addEventListener("click", () => {
