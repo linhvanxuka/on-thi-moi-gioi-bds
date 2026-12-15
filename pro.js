@@ -1,0 +1,664 @@
+(() => {
+  const DATA = window.EXAM_DATA;
+  const INSIGHTS = window.STUDY_INSIGHTS || { tips: {}, hardNumbersIds: [], trapIds: [], cmTopics: {}, cheatsheet: {} };
+  const STORAGE_KEY = "bds_exam_pro_state_v1";
+
+  function loadProState() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        return {
+          mastered: new Set(parsed.mastered || []),
+          wrong: new Set(parsed.wrong || []),
+          flagged: new Set(parsed.flagged || []),
+        };
+      }
+    } catch {}
+    return { mastered: new Set(), wrong: new Set(), flagged: new Set() };
+  }
+
+  const saved = loadProState();
+
+  const state = {
+    questions: [],
+    answers: {}, // { [qId]: "A"|"B"|"C"|"D" } (original key)
+    optionOrderMap: {}, // { [qId]: ["C","A","D","B"] } display order
+    currentIndex: 0,
+    viewMode: "focus",
+    quizTitle: "",
+    masteredIds: saved.mastered,
+    wrongIds: saved.wrong,
+    flaggedIds: saved.flagged,
+    durationMinutes: 0,
+    remainingSeconds: 0,
+    timerId: null,
+    isExpired: false,
+  };
+
+  function saveProState() {
+    try {
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({
+          mastered: [...state.masteredIds],
+          wrong: [...state.wrongIds],
+          flagged: [...state.flaggedIds],
+        })
+      );
+    } catch {}
+    updateDashboardUI();
+  }
+
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function shuffleArray(arr) {
+    const copy = [...arr];
+    for (let i = copy.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [copy[i], copy[j]] = [copy[j], copy[i]];
+    }
+    return copy;
+  }
+
+  function getAllQuestions(partKey) {
+    return DATA[partKey].sections.flatMap((s) => s.questions);
+  }
+
+  function getEverythingQuestions() {
+    return [...getAllQuestions("co_so"), ...getAllQuestions("chuyen_mon")];
+  }
+
+  function findQuestionById(id) {
+    for (const pk of ["co_so", "chuyen_mon"]) {
+      for (const sec of DATA[pk].sections) {
+        const found = sec.questions.find((q) => q.id === id);
+        if (found) return found;
+      }
+    }
+    return null;
+  }
+
+  function updateDashboardUI() {
+    const all = getEverythingQuestions();
+    const totalAll = all.length;
+    const masteredCnt = state.masteredIds.size;
+    const wrongCnt = state.wrongIds.size;
+    const flaggedCnt = state.flaggedIds.size;
+    const unseenCnt = all.filter((q) => !state.masteredIds.has(q.id) && !state.wrongIds.has(q.id)).length;
+    const focusSet = new Set([...state.wrongIds, ...state.flaggedIds]);
+    const focusCnt = focusSet.size;
+    const pct = totalAll ? Math.round((masteredCnt / totalAll) * 100) : 0;
+
+    document.getElementById("stat-mastered").textContent = masteredCnt;
+    document.getElementById("stat-total-all").textContent = totalAll;
+    document.getElementById("stat-mastered-pct").textContent = `${pct}%`;
+    document.getElementById("mastery-fill").style.width = `${pct}%`;
+
+    document.getElementById("cnt-wrong").textContent = wrongCnt;
+    document.getElementById("cnt-flagged").textContent = flaggedCnt;
+    document.getElementById("cnt-unseen").textContent = unseenCnt;
+    document.getElementById("cnt-focus").textContent = focusCnt;
+
+    document.getElementById("btn-run-wrong").disabled = wrongCnt === 0;
+    document.getElementById("btn-run-flagged").disabled = flaggedCnt === 0;
+    document.getElementById("btn-run-unseen").disabled = unseenCnt === 0;
+    document.getElementById("btn-run-focus").disabled = focusCnt === 0;
+
+    renderHomeLists();
+  }
+
+  function renderHomeLists() {
+    const csList = document.getElementById("cs-sections-list");
+    csList.innerHTML = DATA.co_so.sections
+      .map((sec) => {
+        const done = sec.questions.filter((q) => state.masteredIds.has(q.id)).length;
+        return `
+          <button class="section-item" onclick="startSection('co_so', ${sec.index})">
+            <span class="section-item-title">${escapeHtml(sec.title)}</span>
+            <span class="section-item-count">${done}/${sec.count} chắc</span>
+          </button>`;
+      })
+      .join("");
+
+    // Render 6 Chuyen Mon topics
+    const cmTopicsEl = document.getElementById("cm-topics-list");
+    const topics = INSIGHTS.cmTopics || {};
+    const topicKeys = Object.keys(topics);
+    if (topicKeys.length > 0) {
+      cmTopicsEl.innerHTML = topicKeys
+        .map((tName) => {
+          const ids = topics[tName] || [];
+          const done = ids.filter((id) => state.masteredIds.has(id)).length;
+          return `
+            <button class="section-item" onclick="startTopic('${escapeHtml(tName).replace(/'/g, "\\'")}')">
+              <span class="section-item-title">${escapeHtml(tName)}</span>
+              <span class="section-item-count">${done}/${ids.length} chắc</span>
+            </button>`;
+        })
+        .join("");
+    } else {
+      cmTopicsEl.innerHTML = `<p class="muted-text">Đang tải phân nhóm chủ đề...</p>`;
+    }
+
+    // Render original 50-question chunks
+    const cmAll = getAllQuestions("chuyen_mon");
+    const chunkSize = 50;
+    const cmChunks = [];
+    for (let i = 0; i < cmAll.length; i += chunkSize) {
+      const slice = cmAll.slice(i, i + chunkSize);
+      cmChunks.push({
+        index: cmChunks.length + 1,
+        startNum: slice[0].num,
+        endNum: slice[slice.length - 1].num,
+        count: slice.length,
+        startIdx: i,
+        endIdx: i + slice.length,
+      });
+    }
+    document.getElementById("cm-chunks-list").innerHTML = cmChunks
+      .map(
+        (ch) => `
+        <button class="section-item" onclick="startCmChunk(${ch.startIdx}, ${ch.endIdx}, 'Chuyên môn - Cụm ${ch.index} (Câu ${ch.startNum}–${ch.endNum})')">
+          <span class="section-item-title">Cụm ${ch.index}: Câu ${ch.startNum} – ${ch.endNum}</span>
+          <span class="section-item-count">${ch.count} câu</span>
+        </button>`
+      )
+      .join("");
+  }
+
+  function initHome() {
+    document.getElementById("cs-total-meta").textContent =
+      `${DATA.co_so.total} câu • ${DATA.co_so.sections.length} chuyên đề`;
+    document.getElementById("cm-total-meta").textContent =
+      `${DATA.chuyen_mon.total} câu • ${Object.keys(INSIGHTS.cmTopics || {}).length} chủ đề`;
+
+    const hnCnt = (INSIGHTS.hardNumbersIds || []).length;
+    const trCnt = (INSIGHTS.trapIds || []).length;
+    const tipCnt = Object.keys(INSIGHTS.tips || {}).length;
+    if (hnCnt) document.getElementById("lbl-hard-num").textContent = `Số liệu, Thời hạn, Thuế & Phạt (${hnCnt} câu)`;
+    if (trCnt) document.getElementById("lbl-traps").textContent = `Bẫy phủ định KHÔNG / TRỪ / SAI (${trCnt} câu)`;
+    if (tipCnt) document.getElementById("lbl-tips").textContent = `Câu có Mẹo chốt đáp án (${tipCnt} câu)`;
+
+    updateDashboardUI();
+  }
+
+  function stopTimer() {
+    if (state.timerId) {
+      clearInterval(state.timerId);
+      state.timerId = null;
+    }
+  }
+
+  function formatTime(sec) {
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+  }
+
+  function startTimer(minutes) {
+    stopTimer();
+    const pill = document.getElementById("timer-pill");
+    const valEl = document.getElementById("timer-value");
+    if (!minutes || minutes <= 0) {
+      pill.style.display = "none";
+      state.durationMinutes = 0;
+      state.isExpired = false;
+      return;
+    }
+    state.durationMinutes = minutes;
+    state.remainingSeconds = minutes * 60;
+    state.isExpired = false;
+    pill.style.display = "inline-flex";
+    pill.classList.remove("timer-warn", "timer-expired");
+    valEl.textContent = formatTime(state.remainingSeconds);
+
+    state.timerId = setInterval(() => {
+      state.remainingSeconds--;
+      if (state.remainingSeconds <= 0) {
+        state.remainingSeconds = 0;
+        state.isExpired = true;
+        valEl.textContent = "00:00";
+        pill.classList.add("timer-expired");
+        stopTimer();
+        alert("⏰ Hết giờ làm bài! Bạn vẫn có thể xem lại đáp án đã chọn.");
+      } else {
+        valEl.textContent = formatTime(state.remainingSeconds);
+        if (state.remainingSeconds <= 300) pill.classList.add("timer-warn");
+      }
+    }, 1000);
+  }
+
+  function launchQuiz(questions, title, durationMinutes = 0) {
+    const shuffleQs = document.getElementById("opt-shuffle-questions").checked;
+    const shuffleOpts = document.getElementById("opt-shuffle-options").checked;
+
+    const finalQs = shuffleQs ? shuffleArray(questions) : [...questions];
+    state.questions = finalQs;
+    state.answers = {};
+    state.optionOrderMap = {};
+
+    for (const q of finalQs) {
+      const keys = Object.keys(q.options);
+      state.optionOrderMap[q.id] = shuffleOpts ? shuffleArray(keys) : keys;
+    }
+
+    state.currentIndex = 0;
+    state.quizTitle = title;
+
+    document.getElementById("home-screen").style.display = "none";
+    document.getElementById("quiz-screen").style.display = "block";
+    document.getElementById("topbar-actions").style.display = "flex";
+    document.getElementById("quiz-title").textContent = title;
+    document.getElementById("finish-banner").style.display = "none";
+
+    startTimer(durationMinutes);
+    renderQuiz();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  window.startQuiz = function (partKey, mode) {
+    const all = getAllQuestions(partKey);
+    const label = DATA[partKey].title;
+    if (mode === "all") launchQuiz(all, `${label} — Trọn bộ (${all.length} câu)`, 120);
+    else if (mode === "random50") launchQuiz(shuffleArray(all).slice(0, 50), `${label} — Thi thử 50 câu`, 60);
+    else if (mode === "random100") launchQuiz(shuffleArray(all).slice(0, 100), `${label} — Thi thử 100 câu`, 120);
+  };
+
+  window.startSection = function (partKey, sectionIndex) {
+    const sec = DATA[partKey].sections.find((s) => s.index === sectionIndex);
+    if (!sec) return;
+    launchQuiz(sec.questions, `${sec.title} (${sec.count} câu)`, 0);
+  };
+
+  window.startCmChunk = function (startIdx, endIdx, title) {
+    const cmAll = getAllQuestions("chuyen_mon");
+    launchQuiz(cmAll.slice(startIdx, endIdx), title, 0);
+  };
+
+  window.startTopic = function (topicName) {
+    const ids = (INSIGHTS.cmTopics || {})[topicName] || [];
+    const qs = ids.map(findQuestionById).filter(Boolean);
+    if (qs.length) launchQuiz(qs, `Chuyên môn: ${topicName} (${qs.length} câu)`, 0);
+  };
+
+  window.startSpecial = function (kind) {
+    let qs = [];
+    let title = "";
+    if (kind === "hard_numbers") {
+      qs = (INSIGHTS.hardNumbersIds || []).map(findQuestionById).filter(Boolean);
+      title = `🔢 Số liệu, Thời hạn, Thuế & Mức phạt (${qs.length} câu)`;
+    } else if (kind === "traps") {
+      qs = (INSIGHTS.trapIds || []).map(findQuestionById).filter(Boolean);
+      title = `⚠️ Bẫy phủ định KHÔNG / TRỪ / SAI (${qs.length} câu)`;
+    } else if (kind === "with_tips") {
+      qs = Object.keys(INSIGHTS.tips || {}).map(findQuestionById).filter(Boolean);
+      title = `💡 Bộ câu có Mẹo chốt đáp án (${qs.length} câu)`;
+    }
+    if (qs.length) launchQuiz(qs, title, 0);
+  };
+
+  window.goHome = function () {
+    stopTimer();
+    document.getElementById("quiz-screen").style.display = "none";
+    document.getElementById("home-screen").style.display = "block";
+    document.getElementById("topbar-actions").style.display = "none";
+    updateDashboardUI();
+  };
+
+  window.resetCurrentQuiz = function () {
+    if (!confirm("Bạn muốn làm lại toàn bộ đề này từ đầu?")) return;
+    launchQuiz(state.questions, state.quizTitle, state.durationMinutes);
+  };
+
+  window.setViewMode = function (mode) {
+    state.viewMode = mode;
+    document.getElementById("mode-focus-btn").classList.toggle("active", mode === "focus");
+    document.getElementById("mode-list-btn").classList.toggle("active", mode === "list");
+    renderQuiz();
+  };
+
+  window.toggleFlag = function (qId, idx) {
+    if (state.flaggedIds.has(qId)) state.flaggedIds.delete(qId);
+    else state.flaggedIds.add(qId);
+    saveProState();
+    if (state.viewMode === "focus") renderFocus();
+    else renderSingleCard(idx);
+  };
+
+  window.selectAnswer = function (qId, optKey, idx) {
+    if (state.answers[qId]) return;
+    const q = state.questions[idx];
+    state.answers[qId] = optKey;
+
+    if (q.answer) {
+      if (optKey === q.answer) {
+        state.masteredIds.add(qId);
+        state.wrongIds.delete(qId);
+      } else {
+        state.wrongIds.add(qId);
+        state.masteredIds.delete(qId);
+      }
+      saveProState();
+    }
+
+    if (state.viewMode === "focus") {
+      renderFocus();
+    } else {
+      renderSingleCard(idx);
+    }
+    renderNavGrid();
+    updateStatsUI();
+    checkFinish();
+  };
+
+  function getDisplayLabels(q) {
+    const order = state.optionOrderMap[q.id] || Object.keys(q.options);
+    const letters = ["A", "B", "C", "D"];
+    return order.map((origKey, i) => ({
+      origKey,
+      dispLetter: letters[i] || origKey,
+      text: q.options[origKey],
+    }));
+  }
+
+  function renderFeedbackHtml(q, picked, dispItems) {
+    if (!picked) return "";
+    const tip = (INSIGHTS.tips || {})[q.id];
+    const tipHtml = tip ? `<div class="tip-box"><strong>💡 Mẹo chốt:</strong> ${escapeHtml(tip)}</div>` : "";
+    const refHtml = q.ref ? `<div class="feedback-ref">${escapeHtml(q.ref)}</div>` : "";
+
+    if (!q.answer) {
+      return `
+        <div class="feedback-box feedback-unknown">
+          <div class="feedback-title">⚠️ Câu này chưa có đáp án chuẩn</div>
+          ${refHtml}${tipHtml}
+        </div>`;
+    }
+
+    const correctItem = dispItems.find((x) => x.origKey === q.answer);
+    const correctLabel = correctItem ? `${correctItem.dispLetter}. ${correctItem.text}` : q.answer;
+    const isCorrect = picked === q.answer;
+
+    if (isCorrect) {
+      return `
+        <div class="feedback-box feedback-correct">
+          <div class="feedback-title">✅ Chính xác! Đáp án đúng là ${escapeHtml(correctItem ? correctItem.dispLetter : q.answer)}</div>
+          ${refHtml}${tipHtml}
+        </div>`;
+    }
+    return `
+      <div class="feedback-box feedback-wrong">
+        <div class="feedback-title">❌ Chưa đúng — Đáp án đúng là: ${escapeHtml(correctLabel)}</div>
+        ${refHtml}${tipHtml}
+      </div>`;
+  }
+
+  function buildQuestionCardHtml(q, idx, showNavButtons) {
+    const picked = state.answers[q.id];
+    const dispItems = getDisplayLabels(q);
+    const isFlagged = state.flaggedIds.has(q.id);
+    const isShuffled = document.getElementById("opt-shuffle-options").checked;
+
+    const optionsHtml = dispItems
+      .map((item) => {
+        const classes = ["option-btn"];
+        if (picked) {
+          if (q.answer) {
+            if (item.origKey === q.answer) classes.push("opt-correct");
+            else if (item.origKey === picked) classes.push("opt-wrong");
+          } else if (item.origKey === picked) {
+            classes.push("opt-selected-unknown");
+          }
+        }
+        return `
+          <button class="${classes.join(" ")}" ${picked ? "disabled" : ""}
+            onclick="selectAnswer('${q.id}', '${item.origKey}', ${idx})">
+            <span class="option-letter">${item.dispLetter}</span>
+            <span class="opt-text">${escapeHtml(item.text)}</span>
+          </button>`;
+      })
+      .join("");
+
+    const navHtml = showNavButtons
+      ? `
+        <div class="focus-nav">
+          <button class="btn btn-outline" onclick="prevQuestion()" ${idx === 0 ? "disabled" : ""}>← Câu trước</button>
+          <span class="focus-counter">Câu ${idx + 1} / ${state.questions.length}</span>
+          <button class="btn btn-primary" onclick="nextQuestion()" ${idx === state.questions.length - 1 ? "disabled" : ""}>Câu tiếp →</button>
+        </div>`
+      : "";
+
+    return `
+      <div class="question-card" id="q-card-${idx}">
+        <div class="q-actions-row">
+          <span class="q-section-tag">${escapeHtml(q.sectionTitle)} • Câu #${q.num} ${isShuffled ? '<span class="shuffle-badge">🔀 Đã đảo A/B/C/D</span>' : ""}</span>
+          <button class="btn-flag ${isFlagged ? "is-flagged" : ""}" onclick="toggleFlag('${q.id}', ${idx})">
+            ${isFlagged ? "⭐ Đã đánh dấu 50/50" : "☆ Đánh dấu 50/50"}
+          </button>
+        </div>
+        <div class="q-text"><strong>Câu ${idx + 1}.</strong> ${escapeHtml(q.question)}</div>
+        <div class="options-list">${optionsHtml}</div>
+        ${renderFeedbackHtml(q, picked, dispItems)}
+        ${navHtml}
+      </div>`;
+  }
+
+  function renderFocus() {
+    const q = state.questions[state.currentIndex];
+    if (!q) return;
+    document.getElementById("focus-container").innerHTML = buildQuestionCardHtml(q, state.currentIndex, true);
+  }
+
+  function renderList() {
+    document.getElementById("list-container").innerHTML = state.questions
+      .map((q, idx) => buildQuestionCardHtml(q, idx, false))
+      .join("");
+  }
+
+  function renderSingleCard(idx) {
+    const el = document.getElementById(`q-card-${idx}`);
+    const q = state.questions[idx];
+    if (el && q) el.outerHTML = buildQuestionCardHtml(q, idx, false);
+  }
+
+  function updateStatsUI() {
+    let correct = 0;
+    let wrong = 0;
+    for (const q of state.questions) {
+      const p = state.answers[q.id];
+      if (!p || !q.answer) continue;
+      if (p === q.answer) correct++;
+      else wrong++;
+    }
+    const answered = Object.keys(state.answers).length;
+    const remain = state.questions.length - answered;
+
+    document.getElementById("stat-correct").textContent = correct;
+    document.getElementById("stat-wrong").textContent = wrong;
+    document.getElementById("stat-remain").textContent = remain;
+    document.getElementById("score-value").textContent = correct;
+    document.getElementById("score-total").textContent = state.questions.length;
+    document.getElementById("sidebar-progress").textContent = `${answered}/${state.questions.length}`;
+  }
+
+  function checkFinish() {
+    if (Object.keys(state.answers).length < state.questions.length) return;
+    stopTimer();
+    let correct = 0;
+    let wrong = 0;
+    for (const q of state.questions) {
+      const p = state.answers[q.id];
+      if (q.answer && p === q.answer) correct++;
+      else if (q.answer) wrong++;
+    }
+    const pct = state.questions.length ? Math.round((correct / state.questions.length) * 100) : 0;
+    document.getElementById("finish-summary-text").textContent =
+      `Bạn đạt ${correct}/${state.questions.length} điểm (${pct}%). Số câu sai: ${wrong}.`;
+    document.getElementById("finish-banner").style.display = "block";
+    document.getElementById("btn-retry-wrong-session").style.display = wrong > 0 ? "inline-flex" : "none";
+  }
+
+  function renderNavGrid() {
+    const grid = document.getElementById("nav-grid");
+    grid.innerHTML = state.questions
+      .map((q, idx) => {
+        const picked = state.answers[q.id];
+        const classes = ["nav-cell"];
+        if (state.viewMode === "focus" && idx === state.currentIndex) classes.push("is-current");
+        if (picked) {
+          if (!q.answer) classes.push("is-unknown");
+          else if (picked === q.answer) classes.push("is-correct");
+          else classes.push("is-wrong");
+        }
+        return `<button class="${classes.join(" ")}" onclick="jumpToQuestion(${idx})">${idx + 1}</button>`;
+      })
+      .join("");
+  }
+
+  window.jumpToQuestion = function (idx) {
+    state.currentIndex = idx;
+    if (state.viewMode === "focus") {
+      renderFocus();
+      renderNavGrid();
+    } else {
+      const el = document.getElementById(`q-card-${idx}`);
+      if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+  };
+
+  window.prevQuestion = function () {
+    if (state.currentIndex > 0) {
+      state.currentIndex--;
+      renderFocus();
+      renderNavGrid();
+    }
+  };
+
+  window.nextQuestion = function () {
+    if (state.currentIndex < state.questions.length - 1) {
+      state.currentIndex++;
+      renderFocus();
+      renderNavGrid();
+    }
+  };
+
+  function renderQuiz() {
+    const focusEl = document.getElementById("focus-container");
+    const listEl = document.getElementById("list-container");
+    if (state.viewMode === "focus") {
+      focusEl.style.display = "block";
+      listEl.style.display = "none";
+      renderFocus();
+    } else {
+      focusEl.style.display = "none";
+      listEl.style.display = "block";
+      renderList();
+    }
+    renderNavGrid();
+    updateStatsUI();
+  }
+
+  // Cheatsheet Modal
+  function renderCheatsheetTab(tabName) {
+    const body = document.getElementById("cheatsheet-body");
+    const cs = INSIGHTS.cheatsheet || {};
+    if (tabName === "numbers") {
+      body.innerHTML = cs.numbersHtml || "<p>Chưa có dữ liệu.</p>";
+    } else if (tabName === "traps") {
+      body.innerHTML = cs.trapsHtml || "<p>Chưa có dữ liệu.</p>";
+    } else {
+      body.innerHTML = `
+        <h4>🎯 Quy trình Phễu 3 Vòng cho 811 câu</h4>
+        <ol>
+          <li><strong>Vòng 1 (Quét nhanh):</strong> Chọn từng chuyên đề hoặc cụm, bật <em>"Làm tiếp câu mới"</em>. Câu nào làm đúng sẽ tự vào nhóm <strong>Đã chắc</strong>. Câu nào phân vân dù đoán trúng hãy bấm <strong>⭐ Đánh dấu 50/50</strong>.</li>
+          <li><strong>Vòng 2 (Cày tinh):</strong> Dùng nút <strong>Lọc Phễu Vòng 2 (Sai + 50/50)</strong> và <strong>Cụm Ôn Cấp Tốc</strong> (50 câu Số liệu cứng + 21 câu Bẫy phủ định).</li>
+          <li><strong>Vòng 3 (Thi thật):</strong> Bật <strong>🔀 Đảo đáp án A/B/C/D</strong> và <strong>🎲 Trộn câu hỏi</strong>, chạy <em>Thi thử 50 hoặc 100 câu</em> có bấm giờ để chống học vẹt vị trí.</li>
+        </ol>
+        <h4>⚡ 4 Mẹo đọc đề 1 đáp án đúng</h4>
+        <ul>
+          <li>Thấy <strong>KHÔNG / TRỪ / SAI</strong> → Khoanh tròn trong đầu trước khi đọc A/B/C/D.</li>
+          <li>Thấy từ tuyệt đối (<em>mọi trường hợp, tất cả, luôn luôn</em>) → thường là đáp án nhiễu.</li>
+          <li>Thấy 2 đáp án cấu trúc giống hệt nhau chỉ khác 1 cụm từ → 90% đáp án đúng nằm trong cặp này.</li>
+          <li>Gạch 2 đáp án sai rõ nhất trước, rồi mới so 2 đáp án còn lại theo căn cứ luật.</li>
+        </ul>`;
+    }
+  }
+
+  document.getElementById("btn-open-cheatsheet").addEventListener("click", () => {
+    document.getElementById("cheatsheet-modal").style.display = "flex";
+    renderCheatsheetTab("numbers");
+  });
+  document.getElementById("btn-close-cheatsheet").addEventListener("click", () => {
+    document.getElementById("cheatsheet-modal").style.display = "none";
+  });
+  document.getElementById("cheatsheet-modal").addEventListener("click", (e) => {
+    if (e.target.id === "cheatsheet-modal") e.target.style.display = "none";
+  });
+  document.querySelectorAll(".modal-tab").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".modal-tab").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      renderCheatsheetTab(btn.dataset.tab);
+    });
+  });
+
+  // Funnel button listeners
+  document.getElementById("btn-run-wrong").addEventListener("click", () => {
+    const qs = [...state.wrongIds].map(findQuestionById).filter(Boolean);
+    if (qs.length) launchQuiz(qs, `Ôn lại câu làm sai (${qs.length} câu)`);
+  });
+  document.getElementById("btn-run-flagged").addEventListener("click", () => {
+    const qs = [...state.flaggedIds].map(findQuestionById).filter(Boolean);
+    if (qs.length) launchQuiz(qs, `Ôn câu phân vân 50/50 (${qs.length} câu)`);
+  });
+  document.getElementById("btn-run-unseen").addEventListener("click", () => {
+    const qs = getEverythingQuestions().filter((q) => !state.masteredIds.has(q.id) && !state.wrongIds.has(q.id));
+    if (qs.length) launchQuiz(qs, `Làm tiếp câu chưa làm (${qs.length} câu)`);
+  });
+  document.getElementById("btn-run-focus").addEventListener("click", () => {
+    const set = new Set([...state.wrongIds, ...state.flaggedIds]);
+    const qs = [...set].map(findQuestionById).filter(Boolean);
+    if (qs.length) launchQuiz(qs, `Phễu Vòng 2: Sai + 50/50 (${qs.length} câu)`);
+  });
+  document.getElementById("btn-reset-progress").addEventListener("click", () => {
+    if (!confirm("Xóa toàn bộ tiến độ Đã chắc / Sai / 50-50 trên Bản Pro?")) return;
+    state.masteredIds.clear();
+    state.wrongIds.clear();
+    state.flaggedIds.clear();
+    saveProState();
+  });
+
+  document.getElementById("btn-back-home").addEventListener("click", goHome);
+  document.getElementById("btn-reset-quiz").addEventListener("click", window.resetCurrentQuiz);
+  document.getElementById("btn-retry-wrong-session").addEventListener("click", () => {
+    const wrongQs = state.questions.filter((q) => state.answers[q.id] && q.answer && state.answers[q.id] !== q.answer);
+    if (wrongQs.length) launchQuiz(wrongQs, `Làm lại các câu sai (${wrongQs.length} câu)`);
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (document.getElementById("quiz-screen").style.display === "none") return;
+    if (state.viewMode !== "focus") return;
+    const tag = (e.target && e.target.tagName) || "";
+    if (tag === "INPUT" || tag === "TEXTAREA") return;
+
+    const key = e.key.toUpperCase();
+    const keyIdx = { "1": 0, "2": 1, "3": 2, "4": 3, A: 0, B: 1, C: 2, D: 3 }[key];
+    if (keyIdx !== undefined) {
+      const q = state.questions[state.currentIndex];
+      if (q && !state.answers[q.id]) {
+        const order = state.optionOrderMap[q.id] || Object.keys(q.options);
+        if (order[keyIdx]) window.selectAnswer(q.id, order[keyIdx], state.currentIndex);
+      }
+    } else if (e.key === "ArrowRight") window.nextQuestion();
+    else if (e.key === "ArrowLeft") window.prevQuestion();
+  });
+
+  initHome();
+})();
