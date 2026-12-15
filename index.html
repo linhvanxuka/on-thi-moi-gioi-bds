@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ôn Thi Chứng Chỉ Môi Giới Bất Động Sản (T11-2026)</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-badge">BĐS</span>
+        <div>
+          <h1>Ôn Thi Chứng Chỉ Môi Giới Bất Động Sản</h1>
+          <p class="copyright-line">Bản quyền Web thuộc về <strong>Nguyễn Quang Hoà</strong> - <strong>0356084339</strong></p>
+          <p class="subtitle">Chấm điểm tức thì • 1 câu đúng = 1 điểm • Bộ đề T11-2026</p>
+        </div>
+      </div>
+      <div class="topbar-actions" id="topbar-actions" style="display: none;">
+        <div class="score-pill" title="Điểm hiện tại">
+          <span class="score-label">Điểm:</span>
+          <strong id="score-value">0</strong>/<span id="score-total">0</span>
+        </div>
+        <button class="btn btn-outline btn-sm" id="btn-back-home">← Đổi đề / Chuyên đề</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- MÀN HÌNH CHỌN ĐỀ / CHUYÊN ĐỀ -->
+    <section id="home-screen" class="home-screen">
+      <div class="hero-card">
+        <div>
+          <h2>Chọn phần thi &amp; chế độ ôn tập</h2>
+          <p>
+            Mỗi khi bạn tích chọn đáp án ở bất kỳ câu nào, hệ thống sẽ <strong>hiển thị ngay bảng thông báo đáp án đúng</strong>
+            (kèm căn cứ pháp lý nếu có) để bạn đối chiếu và ghi nhớ ngay lập tức.
+          </p>
+        </div>
+        <div class="wrong-bank-box" id="wrong-bank-box">
+          <div>
+            <span class="wrong-count" id="wrong-count-badge">0</span> câu từng làm sai
+          </div>
+          <button class="btn btn-warning btn-sm" id="btn-practice-wrong" disabled>
+            Ôn lại câu làm sai
+          </button>
+        </div>
+      </div>
+
+      <div class="parts-grid">
+        <!-- PHẦN I: KIẾN THỨC CƠ SỞ -->
+        <div class="part-card">
+          <div class="part-header">
+            <span class="part-tag part-tag-cs">Phần I</span>
+            <h3>Kiến thức Cơ sở</h3>
+            <span class="part-meta" id="cs-total-meta">413 câu • 12 chuyên đề</span>
+          </div>
+
+          <div class="quick-modes">
+            <button class="btn btn-primary" onclick="startQuiz('co_so', 'all')">
+              Làm trọn bộ 413 câu
+            </button>
+            <button class="btn btn-secondary" onclick="startQuiz('co_so', 'random50')">
+              Thi thử ngẫu nhiên 50 câu
+            </button>
+            <button class="btn btn-secondary" onclick="startQuiz('co_so', 'random100')">
+              Thi thử ngẫu nhiên 100 câu
+            </button>
+          </div>
+
+          <div class="section-list-title">Hoặc chọn theo từng chuyên đề:</div>
+          <div class="section-list" id="cs-sections-list"></div>
+        </div>
+
+        <!-- PHẦN II: KIẾN THỨC CHUYÊN MÔN -->
+        <div class="part-card">
+          <div class="part-header">
+            <span class="part-tag part-tag-cm">Phần II</span>
+            <h3>Kiến thức Chuyên môn</h3>
+            <span class="part-meta" id="cm-total-meta">398 câu</span>
+          </div>
+
+          <div class="quick-modes">
+            <button class="btn btn-primary" onclick="startQuiz('chuyen_mon', 'all')">
+              Làm trọn bộ 398 câu
+            </button>
+            <button class="btn btn-secondary" onclick="startQuiz('chuyen_mon', 'random50')">
+              Thi thử ngẫu nhiên 50 câu
+            </button>
+            <button class="btn btn-secondary" onclick="startQuiz('chuyen_mon', 'random100')">
+              Thi thử ngẫu nhiên 100 câu
+            </button>
+          </div>
+
+          <div class="section-list-title">Hoặc chia theo cụm 50 câu để luyện dần:</div>
+          <div class="section-list" id="cm-chunks-list"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- MÀN HÌNH LÀM BÀI -->
+    <section id="quiz-screen" class="quiz-screen" style="display: none;">
+      <div class="quiz-toolbar">
+        <div class="quiz-title-wrap">
+          <h2 id="quiz-title">Đang làm bài</h2>
+          <div class="quiz-stats-inline">
+            <span class="stat-chip stat-correct">Đúng: <strong id="stat-correct">0</strong></span>
+            <span class="stat-chip stat-wrong">Sai: <strong id="stat-wrong">0</strong></span>
+            <span class="stat-chip stat-remain">Chưa làm: <strong id="stat-remain">0</strong></span>
+          </div>
+        </div>
+        <div class="quiz-controls">
+          <div class="mode-switch" role="group" aria-label="Chế độ hiển thị">
+            <button class="mode-btn active" id="mode-focus-btn" onclick="setViewMode('focus')">Từng câu</button>
+            <button class="mode-btn" id="mode-list-btn" onclick="setViewMode('list')">Danh sách (kiểu Google Form)</button>
+          </div>
+          <button class="btn btn-outline btn-sm" id="btn-reset-quiz">Làm lại từ đầu</button>
+        </div>
+      </div>
+
+      <div class="quiz-layout">
+        <div class="quiz-main">
+          <!-- Focus mode container -->
+          <div id="focus-container"></div>
+
+          <!-- List mode container -->
+          <div id="list-container" style="display: none;"></div>
+
+          <!-- Summary banner when finished -->
+          <div id="finish-banner" class="finish-banner" style="display: none;">
+            <h3>🎉 Bạn đã hoàn thành bài thi!</h3>
+            <p id="finish-summary-text"></p>
+            <div class="finish-actions">
+              <button class="btn btn-primary" id="btn-retry-wrong-session" style="display: none;">
+                Làm lại các câu sai trong bài này
+              </button>
+              <button class="btn btn-secondary" onclick="resetCurrentQuiz()">Làm lại toàn bộ đề</button>
+              <button class="btn btn-outline" onclick="goHome()">Về trang chọn đề</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Question Navigator Sidebar -->
+        <aside class="quiz-sidebar">
+          <div class="sidebar-card">
+            <div class="sidebar-header">
+              <span>Bảng câu hỏi</span>
+              <span class="sidebar-progress" id="sidebar-progress">0/0</span>
+            </div>
+            <div class="nav-legend">
+              <span><i class="dot dot-correct"></i> Đúng</span>
+              <span><i class="dot dot-wrong"></i> Sai</span>
+              <span><i class="dot dot-empty"></i> Chưa làm</span>
+            </div>
+            <div class="nav-grid" id="nav-grid"></div>
+          </div>
+        </aside>
+      </div>
+    </section>
+  </main>
+
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
