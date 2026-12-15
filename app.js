@@ -186,7 +186,7 @@
     const all = getAllQuestions(partKey);
     const label = DATA[partKey].title;
     if (mode === "all") {
-      launchQuiz(all, `${label} — Trọn bộ (${all.length} câu)`, 0);
+      launchQuiz(all, `${label} — Trọn bộ (${all.length} câu • 120 phút)`, 120);
     } else if (mode === "random50") {
       launchQuiz(shuffleArray(all).slice(0, 50), `${label} — Đề thi thử 50 câu (60 phút)`, 60);
     } else if (mode === "random100") {
