@@ -340,7 +340,7 @@
     if (q.answer) {
       if (optKey === q.answer) {
         state.masteredIds.add(qId);
-        state.wrongIds.delete(qId);
+        // Không tự động xóa khỏi wrongIds; chỉ xóa khi người dùng tự bấm ➖ Xóa trong Bảng Sai & 50/50
       } else {
         state.wrongIds.add(qId);
         state.masteredIds.delete(qId);
@@ -499,10 +499,18 @@
       else if (q.answer) wrong++;
     }
     const pct = state.questions.length ? Math.round((correct / state.questions.length) * 100) : 0;
+    const sessionFlagged = state.questions.filter((q) => state.flaggedIds.has(q.id)).length;
+    const sessionFocus = new Set([
+      ...state.questions.filter((q) => state.answers[q.id] && q.answer && state.answers[q.id] !== q.answer).map((q) => q.id),
+      ...state.questions.filter((q) => state.flaggedIds.has(q.id)).map((q) => q.id),
+    ]).size;
+
     document.getElementById("finish-summary-text").textContent =
       `Bạn đạt ${correct}/${state.questions.length} điểm (${pct}%). Số câu sai: ${wrong}.`;
     document.getElementById("finish-banner").style.display = "block";
     document.getElementById("btn-retry-wrong-session").style.display = wrong > 0 ? "inline-flex" : "none";
+    document.getElementById("btn-retry-flagged-session").style.display = sessionFlagged > 0 ? "inline-flex" : "none";
+    document.getElementById("btn-retry-focus-session").style.display = sessionFocus > 0 ? "inline-flex" : "none";
   }
 
   function renderNavGrid() {
@@ -660,6 +668,98 @@
       }
     } else if (e.key === "ArrowRight") window.nextQuestion();
     else if (e.key === "ArrowLeft") window.prevQuestion();
+  });
+
+  // Notebook Modal (Câu sai & 50/50 - chỉ xóa khi bấm ➖)
+  let currentNbTab = "wrong";
+
+  function renderNotebookModal(tab = currentNbTab) {
+    currentNbTab = tab;
+    document.getElementById("nb-wrong-tab-cnt").textContent = state.wrongIds.size;
+    document.getElementById("nb-flag-tab-cnt").textContent = state.flaggedIds.size;
+    document.querySelectorAll("[data-nb]").forEach((b) => b.classList.toggle("active", b.dataset.nb === tab));
+
+    const ids = tab === "wrong" ? [...state.wrongIds] : [...state.flaggedIds];
+    const qs = ids.map(findQuestionById).filter(Boolean);
+    const body = document.getElementById("notebook-body");
+
+    if (qs.length === 0) {
+      body.innerHTML = `<p class="muted-text" style="text-align:center; padding:24px 0;">Danh sách này đang trống.</p>`;
+      return;
+    }
+
+    const rows = qs
+      .map(
+        (q, i) => `
+      <tr>
+        <td style="white-space:nowrap;"><strong>#${i + 1}</strong><br><small class="muted-text">Câu ${q.num}</small></td>
+        <td>
+          <div style="font-size:0.78rem; color:#2563eb; font-weight:600; margin-bottom:4px;">${escapeHtml(q.sectionTitle)}</div>
+          <div style="font-weight:600; margin-bottom:6px;">${escapeHtml(q.question)}</div>
+          <div style="color:#15803d;">✅ <strong>${q.answer}.</strong> ${escapeHtml(q.options[q.answer] || "")}</div>
+          ${q.ref ? `<div style="font-size:0.8rem; color:#6b7280; margin-top:3px;">📚 ${escapeHtml(q.ref)}</div>` : ""}
+        </td>
+        <td style="text-align:center; vertical-align:middle;">
+          <button class="btn btn-outline btn-sm" style="border-color:#fca5a5; color:#b91c1c; background:#fee2e2;"
+            onclick="removeFromProNotebook('${tab}', '${q.id}')">➖ Xóa</button>
+        </td>
+      </tr>`
+      )
+      .join("");
+
+    body.innerHTML = `
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; flex-wrap:wrap; gap:8px;">
+        <span class="muted-text">Đang lưu <strong>${qs.length} câu</strong> (chỉ xóa khi bạn bấm <strong>➖ Xóa</strong>).</span>
+        <button class="btn btn-primary btn-sm" onclick="retryNotebookTab('${tab}')">Ôn lại ${qs.length} câu này</button>
+      </div>
+      <table class="cs-table">
+        <thead><tr><th>STT</th><th>Câu hỏi &amp; Đáp án đúng</th><th>Thao tác</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>`;
+  }
+
+  window.removeFromProNotebook = function (tab, qId) {
+    if (tab === "wrong") state.wrongIds.delete(qId);
+    else state.flaggedIds.delete(qId);
+    saveProState();
+    renderNotebookModal(tab);
+  };
+
+  window.retryNotebookTab = function (tab) {
+    const ids = tab === "wrong" ? [...state.wrongIds] : [...state.flaggedIds];
+    const qs = ids.map(findQuestionById).filter(Boolean);
+    if (qs.length) {
+      document.getElementById("notebook-modal").style.display = "none";
+      launchQuiz(qs, tab === "wrong" ? `Ôn lại câu làm sai (${qs.length} câu)` : `Ôn câu 50/50 (${qs.length} câu)`);
+    }
+  };
+
+  document.getElementById("btn-open-notebook").addEventListener("click", () => {
+    document.getElementById("notebook-modal").style.display = "flex";
+    renderNotebookModal("wrong");
+  });
+  document.getElementById("btn-close-notebook").addEventListener("click", () => {
+    document.getElementById("notebook-modal").style.display = "none";
+  });
+  document.getElementById("notebook-modal").addEventListener("click", (e) => {
+    if (e.target.id === "notebook-modal") e.target.style.display = "none";
+  });
+  document.querySelectorAll("[data-nb]").forEach((btn) => {
+    btn.addEventListener("click", () => renderNotebookModal(btn.dataset.nb));
+  });
+
+  document.getElementById("btn-retry-flagged-session").addEventListener("click", () => {
+    const qs = state.questions.filter((q) => state.flaggedIds.has(q.id));
+    if (qs.length) launchQuiz(qs, `Ôn lại các câu 50/50 (${qs.length} câu)`);
+  });
+
+  document.getElementById("btn-retry-focus-session").addEventListener("click", () => {
+    const set = new Set([
+      ...state.questions.filter((q) => state.answers[q.id] && q.answer && state.answers[q.id] !== q.answer).map((q) => q.id),
+      ...state.questions.filter((q) => state.flaggedIds.has(q.id)).map((q) => q.id),
+    ]);
+    const qs = state.questions.filter((q) => set.has(q.id));
+    if (qs.length) launchQuiz(qs, `Ôn lại Sai + 50/50 (${qs.length} câu)`);
   });
 
   document.getElementById("opt-shuffle-options").addEventListener("change", (e) => {

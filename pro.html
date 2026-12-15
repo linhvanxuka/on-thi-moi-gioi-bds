@@ -56,6 +56,7 @@
               <input type="checkbox" id="opt-shuffle-questions" />
               <span>🎲 Trộn câu hỏi</span>
             </label>
+            <button class="btn btn-outline btn-sm" id="btn-open-notebook" style="border-color:#dc2626; color:#dc2626;">📋 Bảng Sai &amp; 50/50</button>
             <button class="btn btn-outline btn-sm" id="btn-reset-progress" title="Xóa lịch sử đã chắc / sai / 50-50">🗑️ Reset tiến độ</button>
           </div>
         </div>
@@ -212,6 +213,12 @@
               <button class="btn btn-primary" id="btn-retry-wrong-session" style="display: none;">
                 Làm lại các câu sai trong bài này
               </button>
+              <button class="btn btn-warning" id="btn-retry-flagged-session" style="display: none;">
+                Làm lại các câu 50/50
+              </button>
+              <button class="btn btn-primary" id="btn-retry-focus-session" style="display: none;">
+                Làm lại Sai + 50/50
+              </button>
               <button class="btn btn-secondary" onclick="resetCurrentQuiz()">Làm lại toàn bộ đề</button>
               <button class="btn btn-outline" onclick="goHome()">Về trang chủ Pro</button>
             </div>
@@ -249,6 +256,21 @@
         <button class="modal-tab" data-tab="rules">🎯 Quy tắc Vòng 1-2-3</button>
       </div>
       <div class="modal-body" id="cheatsheet-body"></div>
+    </div>
+  </div>
+
+  <!-- MODAL SỔ TAY CÂU SAI & 50/50 -->
+  <div id="notebook-modal" class="modal-backdrop" style="display: none;">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3>📋 Bảng Lưu Câu Sai &amp; 50/50 (Chỉ xóa khi bạn bấm ➖)</h3>
+        <button class="btn btn-outline btn-sm" id="btn-close-notebook">✕ Đóng</button>
+      </div>
+      <div class="modal-tabs">
+        <button class="modal-tab active" data-nb="wrong">❌ Câu làm sai (<span id="nb-wrong-tab-cnt">0</span>)</button>
+        <button class="modal-tab" data-nb="flagged">⭐ Câu phân vân 50/50 (<span id="nb-flag-tab-cnt">0</span>)</button>
+      </div>
+      <div class="modal-body" id="notebook-body"></div>
     </div>
   </div>
 
