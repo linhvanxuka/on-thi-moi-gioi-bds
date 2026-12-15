@@ -812,7 +812,7 @@
 
   document.getElementById("opt-shuffle-options").addEventListener("change", (e) => {
     const lbl = document.getElementById("lbl-shuffle-mode");
-    if (lbl) lbl.textContent = e.target.checked ? "🔀 Đang đảo A/B/C/D" : "🔒 Không đảo A/B/C/D";
+    if (lbl) lbl.textContent = e.target.checked ? "🔀 Đang đảo A/B/C/D" : "🔀 Đảo đáp án A/B/C/D";
   });
 
   initHome();
