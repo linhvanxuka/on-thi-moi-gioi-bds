@@ -9,6 +9,10 @@
     viewMode: "focus", // "focus" | "list"
     quizTitle: "",
     wrongIds: new Set(loadWrongIds()),
+    durationMinutes: 0,
+    remainingSeconds: 0,
+    timerId: null,
+    isExpired: false,
   };
 
   function loadWrongIds() {
@@ -113,7 +117,55 @@
     updateWrongBankUI();
   }
 
-  function launchQuiz(questions, title) {
+  function stopTimer() {
+    if (state.timerId !== null) {
+      clearInterval(state.timerId);
+      state.timerId = null;
+    }
+  }
+
+  function formatTimer(totalSec) {
+    const mins = Math.floor(totalSec / 60);
+    const secs = totalSec % 60;
+    return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+  }
+
+  function updateTimerUI() {
+    const pill = document.getElementById("timer-pill");
+    const valEl = document.getElementById("timer-value");
+    if (!state.durationMinutes) {
+      pill.style.display = "none";
+      return;
+    }
+    pill.style.display = "inline-flex";
+    valEl.textContent = formatTimer(state.remainingSeconds);
+    pill.classList.toggle("timer-warning", state.remainingSeconds > 0 && state.remainingSeconds <= 300);
+    pill.classList.toggle("timer-expired", state.remainingSeconds === 0);
+  }
+
+  function startTimer(minutes) {
+    stopTimer();
+    state.durationMinutes = minutes || 0;
+    state.remainingSeconds = state.durationMinutes * 60;
+    state.isExpired = false;
+    updateTimerUI();
+
+    if (!state.durationMinutes) return;
+
+    state.timerId = setInterval(() => {
+      if (state.remainingSeconds > 0) {
+        state.remainingSeconds--;
+        updateTimerUI();
+      }
+      if (state.remainingSeconds <= 0) {
+        stopTimer();
+        state.isExpired = true;
+        renderQuiz();
+      }
+    }, 1000);
+  }
+
+  function launchQuiz(questions, title, durationMinutes = 0) {
     state.questions = questions;
     state.answers = {};
     state.currentIndex = 0;
@@ -125,6 +177,7 @@
     document.getElementById("quiz-title").textContent = title;
     document.getElementById("finish-banner").style.display = "none";
 
+    startTimer(durationMinutes);
     renderQuiz();
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -133,26 +186,29 @@
     const all = getAllQuestions(partKey);
     const label = DATA[partKey].title;
     if (mode === "all") {
-      launchQuiz(all, `${label} — Trọn bộ (${all.length} câu)`);
+      launchQuiz(all, `${label} — Trọn bộ (${all.length} câu)`, 0);
     } else if (mode === "random50") {
-      launchQuiz(shuffleArray(all).slice(0, 50), `${label} — Đề thi thử 50 câu`);
+      launchQuiz(shuffleArray(all).slice(0, 50), `${label} — Đề thi thử 50 câu (60 phút)`, 60);
     } else if (mode === "random100") {
-      launchQuiz(shuffleArray(all).slice(0, 100), `${label} — Đề thi thử 100 câu`);
+      launchQuiz(shuffleArray(all).slice(0, 100), `${label} — Đề thi thử 100 câu (120 phút)`, 120);
     }
   };
 
   window.startSection = function (partKey, sectionIndex) {
     const sec = DATA[partKey].sections.find((s) => s.index === sectionIndex);
     if (!sec) return;
-    launchQuiz(sec.questions, `${DATA[partKey].title} — ${sec.title}`);
+    launchQuiz(sec.questions, `${DATA[partKey].title} — ${sec.title}`, 0);
   };
 
   window.startCmChunk = function (startIdx, endIdx, title) {
     const all = getAllQuestions("chuyen_mon");
-    launchQuiz(all.slice(startIdx, endIdx), title);
+    const slice = all.slice(startIdx, endIdx);
+    const mins = slice.length === 50 ? 60 : 0;
+    launchQuiz(slice, title, mins);
   };
 
   window.goHome = function () {
+    stopTimer();
     document.getElementById("quiz-screen").style.display = "none";
     document.getElementById("topbar-actions").style.display = "none";
     document.getElementById("home-screen").style.display = "block";
@@ -164,6 +220,7 @@
     state.answers = {};
     state.currentIndex = 0;
     document.getElementById("finish-banner").style.display = "none";
+    startTimer(state.durationMinutes);
     renderQuiz();
   };
 
@@ -200,11 +257,15 @@
     document.getElementById("sidebar-progress").textContent = `${st.answered}/${st.total}`;
 
     const banner = document.getElementById("finish-banner");
-    if (st.answered === st.total && st.total > 0) {
+    if ((st.answered === st.total && st.total > 0) || state.isExpired) {
+      if (st.answered === st.total && st.total > 0) stopTimer();
       banner.style.display = "block";
-      const pct = Math.round((st.correct / st.total) * 100);
+      banner.querySelector("h3").textContent = state.isExpired
+        ? "⏰ Đã hết thời gian làm bài!"
+        : "🎉 Bạn đã hoàn thành bài thi!";
+      const pct = st.total > 0 ? Math.round((st.correct / st.total) * 100) : 0;
       document.getElementById("finish-summary-text").innerHTML =
-        `Điểm số của bạn: <strong>${st.correct} / ${st.total} điểm</strong> (${pct}%) • Đúng ${st.correct} câu, Sai ${st.wrong} câu.`;
+        `Điểm số của bạn: <strong>${st.correct} / ${st.total} điểm</strong> (${pct}%) • Đúng ${st.correct} câu, Sai ${st.wrong} câu, Chưa làm ${st.remain} câu.`;
       const retryWrongBtn = document.getElementById("btn-retry-wrong-session");
       retryWrongBtn.style.display = st.wrong > 0 ? "inline-flex" : "none";
     } else {
@@ -272,7 +333,7 @@
         return `
           <button
             class="${cls}"
-            ${isAnswered ? "disabled" : ""}
+            ${isAnswered || state.isExpired ? "disabled" : ""}
             onclick="selectAnswer('${q.id}', '${key}', ${idx})"
           >
             <span class="option-letter">${key}</span>
@@ -294,7 +355,7 @@
   }
 
   window.selectAnswer = function (qId, choice, idx) {
-    if (state.answers[qId]) return;
+    if (state.isExpired || state.answers[qId]) return;
     const q = state.questions[idx];
     if (!q) return;
 
