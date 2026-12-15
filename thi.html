@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Thi Thử Môi Giới BĐS — Nộp Bài Mới Chấm (T11-2026)</title>
+  <link rel="stylesheet" href="styles.css" />
+  <style>
+    .exam-badge { background: linear-gradient(135deg, #0f766e, #0284c7); }
+    .option-btn.opt-picked {
+      background: #eff6ff;
+      border-color: #2563eb;
+      color: #1e3a8a;
+      font-weight: 600;
+    }
+    .option-btn.opt-picked .option-letter {
+      background: #2563eb;
+      color: #fff;
+    }
+    .nav-cell.is-picked {
+      background: #dbeafe;
+      border-color: #3b82f6;
+      color: #1d4ed8;
+      font-weight: 700;
+    }
+    .dot-picked { background: #3b82f6; }
+    .btn-submit-exam {
+      background: #0f766e;
+      color: #fff;
+      border: 1px solid #0f766e;
+      font-weight: 700;
+    }
+    .btn-submit-exam:hover { background: #115e59; }
+    .resume-banner {
+      background: #eff6ff;
+      border: 1.5px solid #93c5fd;
+      border-radius: 12px;
+      padding: 14px 18px;
+      margin-bottom: 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-badge exam-badge">THI</span>
+        <div>
+          <h1>Thi Thử Chứng Chỉ Môi Giới BĐS</h1>
+          <p class="copyright-line">Bản quyền Web thuộc về <strong>Nguyễn Quang Hoà</strong> - <strong>0356084339</strong></p>
+          <p class="subtitle">Chế độ Thi Thật • Tích chọn &amp; đổi đáp án thoải mái • Bấm Kết thúc hoặc Hết giờ mới chấm</p>
+        </div>
+      </div>
+      <div class="topbar-actions" id="topbar-actions" style="display: none;">
+        <div class="timer-pill" id="timer-pill" style="display: none;" title="Thời gian còn lại">
+          <span>⏱️</span>
+          <strong id="timer-value">120:00</strong>
+        </div>
+        <div class="score-pill" id="score-pill" title="Trạng thái bài thi">
+          <span class="score-label" id="score-label">Đã chọn:</span>
+          <strong id="score-value">0</strong>/<span id="score-total">0</span>
+        </div>
+        <button class="btn btn-submit-exam btn-sm" id="btn-finish-exam">🏁 Kết thúc &amp; Nộp bài</button>
+        <button class="btn btn-outline btn-sm" id="btn-back-home">← Đổi đề</button>
+      </div>
+      <a href="index.html" class="btn btn-outline btn-sm" style="text-decoration:none; margin-left:8px;">← Bản ôn tập cũ</a>
+      <a href="pro.html" class="btn btn-outline btn-sm" style="text-decoration:none; margin-left:6px;">✨ Bản Pro</a>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- MÀN HÌNH CHỌN ĐỀ THI -->
+    <section id="home-screen" class="home-screen">
+      <div id="resume-banner" class="resume-banner" style="display: none;">
+        <div>
+          <strong>📌 Bạn có bài thi đang làm dở:</strong>
+          <span id="resume-info"></span>
+        </div>
+        <div style="display:flex; gap:8px;">
+          <button class="btn btn-primary btn-sm" id="btn-resume-exam">Tiếp tục làm bài</button>
+          <button class="btn btn-outline btn-sm" id="btn-discard-resume">Bỏ bài cũ</button>
+        </div>
+      </div>
+
+      <div class="hero-card">
+        <div>
+          <h2>Chế độ Thi Thật (Nộp bài mới chấm điểm)</h2>
+          <p>
+            Khi tích chọn đáp án, hệ thống <strong>chỉ ghi nhớ lựa chọn</strong> (cho phép sửa lại thoải mái).
+            Kết quả và giải thích chỉ hiển thị sau khi bạn bấm <strong>🏁 Kết thúc &amp; Nộp bài</strong> hoặc khi <strong>hết giờ</strong>.
+          </p>
+        </div>
+      </div>
+
+      <div class="parts-grid">
+        <div class="part-card">
+          <div class="part-header">
+            <span class="part-tag part-tag-cs">Phần I</span>
+            <h3>Kiến thức Cơ sở</h3>
+            <span class="part-meta" id="cs-total-meta">413 câu • 12 chuyên đề</span>
+          </div>
+          <div class="quick-modes">
+            <button class="btn btn-primary" onclick="startQuiz('co_so', 'all')">Làm trọn bộ 413 câu (120 phút)</button>
+            <button class="btn btn-secondary" onclick="startQuiz('co_so', 'random50')">Thi thử ngẫu nhiên 50 câu (60 phút)</button>
+            <button class="btn btn-secondary" onclick="startQuiz('co_so', 'random100')">Thi thử ngẫu nhiên 100 câu (120 phút)</button>
+          </div>
+          <div class="section-list-title">Hoặc chọn theo từng chuyên đề:</div>
+          <div class="section-list" id="cs-sections-list"></div>
+        </div>
+
+        <div class="part-card">
+          <div class="part-header">
+            <span class="part-tag part-tag-cm">Phần II</span>
+            <h3>Kiến thức Chuyên môn</h3>
+            <span class="part-meta" id="cm-total-meta">398 câu</span>
+          </div>
+          <div class="quick-modes">
+            <button class="btn btn-primary" onclick="startQuiz('chuyen_mon', 'all')">Làm trọn bộ 398 câu (120 phút)</button>
+            <button class="btn btn-secondary" onclick="startQuiz('chuyen_mon', 'random50')">Thi thử ngẫu nhiên 50 câu (60 phút)</button>
+            <button class="btn btn-secondary" onclick="startQuiz('chuyen_mon', 'random100')">Thi thử ngẫu nhiên 100 câu (120 phút)</button>
+          </div>
+          <div class="section-list-title">Hoặc chia theo cụm 50 câu để thi thử:</div>
+          <div class="section-list" id="cm-chunks-list"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- MÀN HÌNH LÀM BÀI THI -->
+    <section id="quiz-screen" class="quiz-screen" style="display: none;">
+      <div class="quiz-toolbar">
+        <div class="quiz-title-wrap">
+          <h2 id="quiz-title">Đang thi</h2>
+          <div class="quiz-stats-inline" id="stats-inline">
+            <span class="stat-chip stat-remain">Đã chọn: <strong id="stat-picked">0</strong>/<strong id="stat-total-inline">0</strong></span>
+            <span class="stat-chip stat-correct" id="chip-correct" style="display:none;">Đúng: <strong id="stat-correct">0</strong></span>
+            <span class="stat-chip stat-wrong" id="chip-wrong" style="display:none;">Sai: <strong id="stat-wrong">0</strong></span>
+          </div>
+        </div>
+        <div class="quiz-controls">
+          <div class="mode-switch" role="group" aria-label="Chế độ hiển thị">
+            <button class="mode-btn active" id="mode-focus-btn" onclick="setViewMode('focus')">Từng câu</button>
+            <button class="mode-btn" id="mode-list-btn" onclick="setViewMode('list')">Danh sách (kiểu Google Form)</button>
+          </div>
+          <button class="btn btn-submit-exam btn-sm" id="btn-finish-exam-toolbar">🏁 Kết thúc &amp; Nộp bài</button>
+          <button class="btn btn-outline btn-sm" id="btn-reset-quiz">Làm lại</button>
+        </div>
+      </div>
+
+      <div class="quiz-layout">
+        <div class="quiz-main">
+          <div id="finish-banner" class="finish-banner" style="display: none;">
+            <h3>🎉 Đã chấm điểm bài thi!</h3>
+            <p id="finish-summary-text"></p>
+            <div class="finish-actions">
+              <button class="btn btn-primary" id="btn-retry-wrong-session" style="display: none;">
+                Thi lại các câu sai trong bài này
+              </button>
+              <button class="btn btn-secondary" onclick="resetCurrentQuiz()">Làm lại toàn bộ đề</button>
+              <button class="btn btn-outline" onclick="goHome()">Về trang chọn đề</button>
+            </div>
+          </div>
+
+          <div id="focus-container"></div>
+          <div id="list-container" style="display: none;"></div>
+        </div>
+
+        <aside class="quiz-sidebar">
+          <div class="sidebar-card">
+            <div class="sidebar-header">
+              <span>Bảng câu hỏi</span>
+              <span class="sidebar-progress" id="sidebar-progress">0/0</span>
+            </div>
+            <div class="nav-legend" id="nav-legend">
+              <span><i class="dot dot-picked"></i> Đã chọn</span>
+              <span><i class="dot dot-empty"></i> Chưa chọn</span>
+            </div>
+            <div class="nav-grid" id="nav-grid"></div>
+          </div>
+        </aside>
+      </div>
+    </section>
+  </main>
+
+  <script src="data.js"></script>
+  <script src="thi.js"></script>
+</body>
+</html>
