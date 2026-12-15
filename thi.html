@@ -213,6 +213,13 @@
             <button class="btn btn-secondary" onclick="startQuiz('co_so', 'random50')">Thi thử ngẫu nhiên 50 câu (60 phút)</button>
             <button class="btn btn-secondary" onclick="startQuiz('co_so', 'random100')">Thi thử ngẫu nhiên 100 câu (120 phút)</button>
           </div>
+          <div class="mock-exam-box">
+            <div class="mock-exam-title">🎯 Bộ Đề Thi Thử Chính Thức (100 câu • 120 phút):</div>
+            <div class="mock-exam-btns">
+              <button class="btn btn-mock" onclick="startMockExam('cs_de1')">📝 Đề số 1 — Cơ sở (100 câu)</button>
+              <button class="btn btn-mock" onclick="startMockExam('cs_de2')">📝 Đề số 2 — Cơ sở (100 câu)</button>
+            </div>
+          </div>
           <div class="section-list-title">Hoặc chọn theo từng chuyên đề:</div>
           <div class="section-list" id="cs-sections-list"></div>
         </div>
@@ -227,6 +234,13 @@
             <button class="btn btn-primary" onclick="startQuiz('chuyen_mon', 'all')">Làm trọn bộ 398 câu (120 phút)</button>
             <button class="btn btn-secondary" onclick="startQuiz('chuyen_mon', 'random50')">Thi thử ngẫu nhiên 50 câu (60 phút)</button>
             <button class="btn btn-secondary" onclick="startQuiz('chuyen_mon', 'random100')">Thi thử ngẫu nhiên 100 câu (120 phút)</button>
+          </div>
+          <div class="mock-exam-box">
+            <div class="mock-exam-title">🎯 Bộ Đề Thi Thử Chính Thức (100 câu • 120 phút):</div>
+            <div class="mock-exam-btns">
+              <button class="btn btn-mock" onclick="startMockExam('cm_de1')">📝 Đề số 1 — Chuyên môn (100 câu)</button>
+              <button class="btn btn-mock" onclick="startMockExam('cm_de2')">📝 Đề số 2 — Chuyên môn (100 câu)</button>
+            </div>
           </div>
           <div class="section-list-title">Hoặc chia theo cụm 50 câu để thi thử:</div>
           <div class="section-list" id="cm-chunks-list"></div>
@@ -311,6 +325,7 @@
   </div>
 
   <script src="data.js"></script>
+  <script src="mock_exams.js"></script>
   <script src="thi.js"></script>
 </body>
 </html>

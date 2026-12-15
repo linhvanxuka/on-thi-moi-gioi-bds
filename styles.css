@@ -738,3 +738,43 @@ body {
   flex-wrap: wrap;
   margin-top: 14px;
 }
+
+.mock-exam-box {
+  margin-top: 12px;
+  margin-bottom: 14px;
+  padding: 12px;
+  border-radius: 10px;
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+}
+
+.mock-exam-title {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #065f46;
+  margin-bottom: 8px;
+}
+
+.mock-exam-btns {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+@media (max-width: 600px) {
+  .mock-exam-btns {
+    grid-template-columns: 1fr;
+  }
+}
+
+.btn-mock {
+  background: #ffffff;
+  border: 1.5px solid #10b981;
+  color: #065f46;
+  font-weight: 700;
+}
+
+.btn-mock:hover {
+  background: #d1fae5;
+  border-color: #059669;
+}

@@ -194,6 +194,13 @@
     }
   };
 
+  window.startMockExam = function (examId) {
+    const exam = (window.MOCK_EXAMS || {})[examId];
+    if (!exam) return;
+    const qs = (exam.questionIds || []).map(findQuestionById).filter(Boolean);
+    if (qs.length) launchQuiz(qs, exam.title, exam.durationMinutes || 120);
+  };
+
   window.startSection = function (partKey, sectionIndex) {
     const sec = DATA[partKey].sections.find((s) => s.index === sectionIndex);
     if (!sec) return;
