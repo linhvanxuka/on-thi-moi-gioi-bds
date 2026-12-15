@@ -660,5 +660,10 @@
     else if (e.key === "ArrowLeft") window.prevQuestion();
   });
 
+  document.getElementById("opt-shuffle-options").addEventListener("change", (e) => {
+    const lbl = document.getElementById("lbl-shuffle-mode");
+    if (lbl) lbl.textContent = e.target.checked ? "🔀 Đang đảo A/B/C/D" : "🔒 Không đảo A/B/C/D";
+  });
+
   initHome();
 })();
