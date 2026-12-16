@@ -280,6 +280,10 @@
     }, 1000);
   }
 
+  function calcDefaultMinutes(count) {
+    return Math.min(120, Math.max(1, Math.ceil((count || 1) * 1.2)));
+  }
+
   function launchQuiz(questions, title, durationMinutes = 0) {
     const shuffleQs = document.getElementById("opt-shuffle-questions").checked;
     const shuffleOpts = document.getElementById("opt-shuffle-options").checked;
@@ -303,7 +307,8 @@
     document.getElementById("quiz-title").textContent = title;
     document.getElementById("finish-banner").style.display = "none";
 
-    startTimer(durationMinutes);
+    const effectiveMinutes = durationMinutes > 0 ? durationMinutes : calcDefaultMinutes(finalQs.length);
+    startTimer(effectiveMinutes);
     renderQuiz();
     window.scrollTo({ top: 0, behavior: "smooth" });
   }

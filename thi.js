@@ -223,6 +223,10 @@
     }, 1000);
   }
 
+  function calcDefaultMinutes(count) {
+    return Math.min(120, Math.max(1, Math.ceil((count || 1) * 1.2)));
+  }
+
   function launchQuiz(questions, title, durationMinutes = 0, restored = null) {
     state.questions = questions;
     state.answers = restored ? { ...(restored.answers || {}) } : {};
@@ -245,8 +249,9 @@
     document.getElementById("nav-legend").innerHTML =
       `<span><i class="dot dot-picked"></i> Đã chọn</span><span><i class="dot dot-empty"></i> Chưa chọn</span>`;
 
+    const effectiveMinutes = durationMinutes > 0 ? durationMinutes : calcDefaultMinutes(questions.length);
     const remSec = restored && restored.remainingSeconds ? restored.remainingSeconds : null;
-    startTimer(durationMinutes, remSec);
+    startTimer(effectiveMinutes, remSec);
     saveDraft();
     renderQuiz();
     window.scrollTo({ top: 0, behavior: "smooth" });
