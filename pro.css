@@ -475,3 +475,80 @@
   opacity: 1;
   cursor: default;
 }
+
+/* Chia nhỏ Bộ Đề Thi Thử (25 câu / phần) */
+.mock-chunks-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.mock-exam-group {
+  background: #fff;
+  border: 1px solid #a7f3d0;
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+
+.mock-exam-group-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+  font-size: 0.9rem;
+}
+
+.mock-chunk-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+
+@media (max-width: 640px) {
+  .mock-chunk-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+.mock-chunk-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 7px 9px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: #f8fafc;
+  cursor: pointer;
+  text-align: left;
+  transition: all 0.15s ease;
+}
+
+.mock-chunk-btn:hover {
+  border-color: #059669;
+  background: #ecfdf5;
+}
+
+.mock-chunk-btn.is-done-all {
+  border-color: #22c55e;
+  background: #f0fdf4;
+}
+
+.mock-chunk-btn strong {
+  font-size: 0.82rem;
+  color: #0f172a;
+}
+
+.mock-chunk-btn span {
+  font-size: 0.78rem;
+  color: #047857;
+  font-weight: 600;
+}
+
+.mock-chunk-btn small {
+  font-size: 0.72rem;
+  color: var(--muted);
+}

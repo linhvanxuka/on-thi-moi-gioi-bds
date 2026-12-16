@@ -213,6 +213,52 @@
         </button>`
       )
       .join("");
+
+    if (IS_SMALL_PACK) renderMockExamChunks();
+  }
+
+  function renderMockExamChunks() {
+    const mocks = window.MOCK_EXAMS || {};
+    const buildGroup = (examId, shortName) => {
+      const exam = mocks[examId];
+      if (!exam || !exam.questionIds) return "";
+      const ids = exam.questionIds;
+      const totalDone = ids.filter((id) => state.masteredIds.has(id)).length;
+      const chunkBtns = [];
+      for (let i = 0; i < ids.length; i += 25) {
+        const partIdx = Math.floor(i / 25);
+        const slice = ids.slice(i, i + 25);
+        const done = slice.filter((id) => state.masteredIds.has(id)).length;
+        const startNum = i + 1;
+        const endNum = i + slice.length;
+        const isDoneAll = done === slice.length && slice.length > 0;
+        chunkBtns.push(`
+          <button class="mock-chunk-btn ${isDoneAll ? "is-done-all" : ""}" onclick="startMockExamChunk('${examId}', ${partIdx}, 25, 30)">
+            <strong>${IS_PRO3 ? "🔁 " : ""}Phần ${partIdx + 1}</strong>
+            <span>Câu ${startNum}–${endNum}</span>
+            <small>${done}/${slice.length} chắc${IS_PRO2 ? " • 30p" : ""}</small>
+          </button>`);
+      }
+      return `
+        <div class="mock-exam-group">
+          <div class="mock-exam-group-head">
+            <span>📝 <strong>${escapeHtml(shortName)}</strong> <small class="muted-text">(${totalDone}/${ids.length} chắc)</small></span>
+            <button class="btn btn-mock btn-sm" onclick="startMockExam('${examId}')">
+              ${IS_PRO3 ? "🔁 Trọn 100 câu" : "📝 Trọn 100 câu (120p)"}
+            </button>
+          </div>
+          <div class="mock-chunk-grid">${chunkBtns.join("")}</div>
+        </div>`;
+    };
+
+    const csWrap = document.getElementById("cs-mock-chunks");
+    if (csWrap) {
+      csWrap.innerHTML = buildGroup("cs_de1", "Đề số 1 — Cơ sở") + buildGroup("cs_de2", "Đề số 2 — Cơ sở");
+    }
+    const cmWrap = document.getElementById("cm-mock-chunks");
+    if (cmWrap) {
+      cmWrap.innerHTML = buildGroup("cm_de1", "Đề số 1 — Chuyên môn") + buildGroup("cm_de2", "Đề số 2 — Chuyên môn");
+    }
   }
 
   function initHome() {
@@ -527,6 +573,18 @@
     if (!exam) return;
     const qs = (exam.questionIds || []).map(findQuestionById).filter(Boolean);
     if (qs.length) launchQuiz(qs, exam.title, exam.durationMinutes || 120);
+  };
+
+  window.startMockExamChunk = function (examId, chunkIndex, chunkSize = 25, durationMinutes = 30) {
+    const exam = (window.MOCK_EXAMS || {})[examId];
+    if (!exam) return;
+    const start = chunkIndex * chunkSize;
+    const sliceIds = (exam.questionIds || []).slice(start, start + chunkSize);
+    const qs = sliceIds.map(findQuestionById).filter(Boolean);
+    if (!qs.length) return;
+    const baseName = exam.title.replace(/\s*\(.*?\)\s*$/, "");
+    const title = `${baseName} — Phần ${chunkIndex + 1} (Câu ${start + 1}–${start + qs.length})`;
+    launchQuiz(qs, title, durationMinutes);
   };
 
   window.startSection = function (partKey, sectionIndex) {
