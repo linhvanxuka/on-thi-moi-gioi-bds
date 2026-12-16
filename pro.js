@@ -2,6 +2,7 @@
   const DATA = window.EXAM_DATA;
   const INSIGHTS = window.STUDY_INSIGHTS || { tips: {}, hardNumbersIds: [], trapIds: [], cmTopics: {}, cheatsheet: {} };
   const STORAGE_KEY = "bds_exam_pro_state_v1";
+  const IS_PRO2 = window.PRO_MODE === "pro2";
 
   function loadProState() {
     try {
@@ -116,16 +117,45 @@
 
   function renderHomeLists() {
     const csList = document.getElementById("cs-sections-list");
-    csList.innerHTML = DATA.co_so.sections
-      .map((sec) => {
-        const done = sec.questions.filter((q) => state.masteredIds.has(q.id)).length;
-        return `
-          <button class="section-item" onclick="startSection('co_so', ${sec.index})">
-            <span class="section-item-title">${escapeHtml(sec.title)}</span>
-            <span class="section-item-count">${done}/${sec.count} chắc</span>
-          </button>`;
-      })
-      .join("");
+    if (IS_PRO2) {
+      const csItems = [];
+      for (const sec of DATA.co_so.sections) {
+        const shortTitle = sec.title.replace(/^PHẦN\s+[IVXLCDM]+\.\s*/i, "");
+        if (sec.questions.length <= 25) {
+          const done = sec.questions.filter((q) => state.masteredIds.has(q.id)).length;
+          csItems.push(`
+            <button class="section-item" onclick="startSectionChunk('co_so', ${sec.index}, 0, 0, ${sec.count}, 30)">
+              <span class="section-item-title">Phần ${sec.index}: ${escapeHtml(shortTitle)}</span>
+              <span class="section-item-count">${done}/${sec.count} chắc • 30p</span>
+            </button>`);
+        } else {
+          let sub = 0;
+          for (let i = 0; i < sec.questions.length; i += 25) {
+            sub++;
+            const end = Math.min(i + 25, sec.questions.length);
+            const slice = sec.questions.slice(i, end);
+            const done = slice.filter((q) => state.masteredIds.has(q.id)).length;
+            csItems.push(`
+              <button class="section-item" onclick="startSectionChunk('co_so', ${sec.index}, ${sub}, ${i}, ${end}, 30)">
+                <span class="section-item-title">Phần ${sec.index}.${sub}: ${escapeHtml(shortTitle)}</span>
+                <span class="section-item-count">${done}/${slice.length} chắc • 30p</span>
+              </button>`);
+          }
+        }
+      }
+      csList.innerHTML = csItems.join("");
+    } else {
+      csList.innerHTML = DATA.co_so.sections
+        .map((sec) => {
+          const done = sec.questions.filter((q) => state.masteredIds.has(q.id)).length;
+          return `
+            <button class="section-item" onclick="startSection('co_so', ${sec.index})">
+              <span class="section-item-title">${escapeHtml(sec.title)}</span>
+              <span class="section-item-count">${done}/${sec.count} chắc</span>
+            </button>`;
+        })
+        .join("");
+    }
 
     // Render 6 Chuyen Mon topics
     const cmTopicsEl = document.getElementById("cm-topics-list");
@@ -147,37 +177,52 @@
       cmTopicsEl.innerHTML = `<p class="muted-text">Đang tải phân nhóm chủ đề...</p>`;
     }
 
-    // Render original 50-question chunks
+    // Render Chuyen Mon chunks (25q/30m in Pro 2, 50q in Pro)
     const cmAll = getAllQuestions("chuyen_mon");
-    const chunkSize = 50;
+    const chunkSize = IS_PRO2 ? 25 : 50;
     const cmChunks = [];
     for (let i = 0; i < cmAll.length; i += chunkSize) {
       const slice = cmAll.slice(i, i + chunkSize);
+      const done = slice.filter((q) => state.masteredIds.has(q.id)).length;
       cmChunks.push({
         index: cmChunks.length + 1,
         startNum: slice[0].num,
         endNum: slice[slice.length - 1].num,
         count: slice.length,
+        done,
         startIdx: i,
         endIdx: i + slice.length,
       });
     }
+    const chunkMins = IS_PRO2 ? 30 : 0;
     document.getElementById("cm-chunks-list").innerHTML = cmChunks
       .map(
         (ch) => `
-        <button class="section-item" onclick="startCmChunk(${ch.startIdx}, ${ch.endIdx}, 'Chuyên môn - Cụm ${ch.index} (Câu ${ch.startNum}–${ch.endNum})')">
+        <button class="section-item" onclick="startCmChunk(${ch.startIdx}, ${ch.endIdx}, 'Chuyên môn - Cụm ${ch.index} (Câu ${ch.startNum}–${ch.endNum})', ${chunkMins})">
           <span class="section-item-title">Cụm ${ch.index}: Câu ${ch.startNum} – ${ch.endNum}</span>
-          <span class="section-item-count">${ch.count} câu</span>
+          <span class="section-item-count">${IS_PRO2 ? `${ch.done}/${ch.count} chắc • 30p` : `${ch.count} câu`}</span>
         </button>`
       )
       .join("");
   }
 
   function initHome() {
-    document.getElementById("cs-total-meta").textContent =
-      `${DATA.co_so.total} câu • ${DATA.co_so.sections.length} chuyên đề`;
-    document.getElementById("cm-total-meta").textContent =
-      `${DATA.chuyen_mon.total} câu • ${Object.keys(INSIGHTS.cmTopics || {}).length} chủ đề`;
+    if (IS_PRO2) {
+      let csPackCount = 0;
+      for (const sec of DATA.co_so.sections) {
+        csPackCount += Math.ceil(sec.questions.length / 25);
+      }
+      const cmPackCount = Math.ceil(DATA.chuyen_mon.total / 25);
+      document.getElementById("cs-total-meta").textContent =
+        `${DATA.co_so.total} câu • ${csPackCount} gói nhỏ (≤ 25 câu/30p)`;
+      document.getElementById("cm-total-meta").textContent =
+        `${DATA.chuyen_mon.total} câu • ${cmPackCount} cụm (≤ 25 câu/30p)`;
+    } else {
+      document.getElementById("cs-total-meta").textContent =
+        `${DATA.co_so.total} câu • ${DATA.co_so.sections.length} chuyên đề`;
+      document.getElementById("cm-total-meta").textContent =
+        `${DATA.chuyen_mon.total} câu • ${Object.keys(INSIGHTS.cmTopics || {}).length} chủ đề`;
+    }
 
     const hnCnt = (INSIGHTS.hardNumbersIds || []).length;
     const trCnt = (INSIGHTS.trapIds || []).length;
@@ -267,6 +312,7 @@
     const all = getAllQuestions(partKey);
     const label = DATA[partKey].title;
     if (mode === "all") launchQuiz(all, `${label} — Trọn bộ (${all.length} câu)`, 120);
+    else if (mode === "random25") launchQuiz(shuffleArray(all).slice(0, 25), `${label} — Thi thử 25 câu (30 phút)`, 30);
     else if (mode === "random50") launchQuiz(shuffleArray(all).slice(0, 50), `${label} — Thi thử 50 câu`, 60);
     else if (mode === "random100") launchQuiz(shuffleArray(all).slice(0, 100), `${label} — Thi thử 100 câu`, 120);
   };
@@ -284,9 +330,18 @@
     launchQuiz(sec.questions, `${sec.title} (${sec.count} câu)`, 0);
   };
 
-  window.startCmChunk = function (startIdx, endIdx, title) {
+  window.startSectionChunk = function (partKey, sectionIndex, subIndex, startIdx, endIdx, durationMinutes = 30) {
+    const sec = DATA[partKey].sections.find((s) => s.index === sectionIndex);
+    if (!sec) return;
+    const slice = sec.questions.slice(startIdx, endIdx);
+    const shortTitle = sec.title.replace(/^PHẦN\s+[IVXLCDM]+\.\s*/i, "");
+    const label = subIndex > 0 ? `Phần ${sec.index}.${subIndex}` : `Phần ${sec.index}`;
+    launchQuiz(slice, `${label}: ${shortTitle} (${slice.length} câu • ${durationMinutes} phút)`, durationMinutes);
+  };
+
+  window.startCmChunk = function (startIdx, endIdx, title, durationMinutes = 0) {
     const cmAll = getAllQuestions("chuyen_mon");
-    launchQuiz(cmAll.slice(startIdx, endIdx), title, 0);
+    launchQuiz(cmAll.slice(startIdx, endIdx), title, durationMinutes);
   };
 
   window.startTopic = function (topicName) {
