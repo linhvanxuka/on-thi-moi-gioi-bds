@@ -28,6 +28,7 @@
     questions: [],
     answers: {}, // { [qId]: "A"|"B"|"C"|"D" } (original key)
     optionOrderMap: {}, // { [qId]: ["C","A","D","B"] } display order
+    questionRevealMap: {}, // { [qId]: true | false } per-question Ẩn/Hiện
     currentIndex: 0,
     viewMode: "focus",
     quizTitle: "",
@@ -426,6 +427,19 @@
     return isPro3ShowRound() || (IS_PRO6 && state.pro6RevealMode);
   }
 
+  function isQuestionRevealed(qId) {
+    if (qId && Object.prototype.hasOwnProperty.call(state.questionRevealMap, qId)) {
+      return Boolean(state.questionRevealMap[qId]);
+    }
+    return isRevealMode();
+  }
+
+  window.toggleQuestionReveal = function (qId, idx) {
+    state.questionRevealMap[qId] = !isQuestionRevealed(qId);
+    if (state.viewMode === "focus") renderFocus();
+    else renderSingleCard(idx);
+  };
+
   const PRO6_EXAM_ORDER = ["cm_de1", "cm_de2", "cm_de3", "cm_de4", "cs_de1", "cs_de2", "cs_de3", "cs_de4"];
 
   function getNextPro6BatchInfo() {
@@ -566,6 +580,7 @@
     state.questions = finalQs;
     state.answers = {};
     state.optionOrderMap = {};
+    state.questionRevealMap = {};
     for (const q of finalQs) {
       const keys = Object.keys(q.options);
       state.optionOrderMap[q.id] = shuffleOpts ? shuffleArray(keys) : keys;
@@ -736,6 +751,7 @@
     state.questions = finalQs;
     state.answers = {};
     state.optionOrderMap = {};
+    state.questionRevealMap = {};
     for (const q of finalQs) {
       const keys = Object.keys(q.options);
       state.optionOrderMap[q.id] = shuffleOpts ? shuffleArray(keys) : keys;
@@ -802,6 +818,7 @@
     state.questions = finalQs;
     state.answers = {};
     state.optionOrderMap = {};
+    state.questionRevealMap = {};
 
     for (const q of finalQs) {
       const keys = Object.keys(q.options);
@@ -955,7 +972,7 @@
   };
 
   window.selectAnswer = function (qId, optKey, idx) {
-    if (isRevealMode()) return;
+    if (isQuestionRevealed(qId)) return;
     if (state.answers[qId]) return;
     const q = state.questions[idx];
     state.answers[qId] = optKey;
@@ -1028,7 +1045,7 @@
   }
 
   function buildQuestionCardHtml(q, idx, showNavButtons) {
-    const showMode = isRevealMode();
+    const showMode = isQuestionRevealed(q.id);
     const picked = state.answers[q.id];
     const dispItems = getDisplayLabels(q);
     const isFlagged = state.flaggedIds.has(q.id);
@@ -1076,9 +1093,14 @@
       <div class="question-card" id="q-card-${idx}">
         <div class="q-actions-row">
           <span class="q-section-tag">${escapeHtml(q.sectionTitle)} • Câu #${q.num} ${isShuffled ? '<span class="shuffle-badge">🔀 Đã đảo A/B/C/D</span>' : ""}</span>
-          <button class="btn-flag ${isFlagged ? "is-flagged" : ""}" onclick="toggleFlag('${q.id}', ${idx})">
-            ${isFlagged ? "⭐ Đã đánh dấu 50/50" : "☆ Đánh dấu 50/50"}
-          </button>
+          <div class="q-action-btns">
+            <button class="btn-reveal ${showMode ? "is-revealed" : ""}" onclick="toggleQuestionReveal('${q.id}', ${idx})" title="Ẩn hoặc hiện đáp án câu này">
+              ${showMode ? "🙈 Ẩn" : "👁️ Hiện"}
+            </button>
+            <button class="btn-flag ${isFlagged ? "is-flagged" : ""}" onclick="toggleFlag('${q.id}', ${idx})">
+              ${isFlagged ? "⭐ Đã đánh dấu 50/50" : "☆ Đánh dấu 50/50"}
+            </button>
+          </div>
         </div>
         <div class="q-text"><strong>Câu ${idx + 1}.</strong> ${escapeHtml(q.question)}</div>
         <div class="options-list">${optionsHtml}</div>
@@ -1378,9 +1400,9 @@
 
     const key = e.key.toUpperCase();
     const keyIdx = { "1": 0, "2": 1, "3": 2, "4": 3, A: 0, B: 1, C: 2, D: 3 }[key];
-    if (keyIdx !== undefined && !isRevealMode()) {
+    if (keyIdx !== undefined) {
       const q = state.questions[state.currentIndex];
-      if (q && !state.answers[q.id]) {
+      if (q && !isQuestionRevealed(q.id) && !state.answers[q.id]) {
         const order = state.optionOrderMap[q.id] || Object.keys(q.options);
         if (order[keyIdx]) window.selectAnswer(q.id, order[keyIdx], state.currentIndex);
       }

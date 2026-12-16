@@ -5,6 +5,7 @@
   const state = {
     questions: [],
     answers: {}, // { [questionId]: "A" | "B" | "C" | "D" }
+    revealedIds: new Set(),
     currentIndex: 0,
     viewMode: "focus", // "focus" | "list"
     quizTitle: "",
@@ -172,6 +173,7 @@
   function launchQuiz(questions, title, durationMinutes = 0) {
     state.questions = questions;
     state.answers = {};
+    state.revealedIds = new Set();
     state.currentIndex = 0;
     state.quizTitle = title;
 
@@ -230,6 +232,7 @@
 
   window.resetCurrentQuiz = function () {
     state.answers = {};
+    state.revealedIds = new Set();
     state.currentIndex = 0;
     document.getElementById("finish-banner").style.display = "none";
     startTimer(state.durationMinutes);
@@ -325,15 +328,32 @@
       </div>`;
   }
 
+  window.toggleQuestionReveal = function (qId, idx) {
+    if (state.revealedIds.has(qId)) state.revealedIds.delete(qId);
+    else state.revealedIds.add(qId);
+
+    if (state.viewMode === "focus") {
+      renderFocus();
+    } else {
+      const cardEl = document.querySelector(`#list-container #q-card-${idx}`);
+      if (cardEl && state.questions[idx]) {
+        cardEl.outerHTML = buildQuestionCardHtml(state.questions[idx], idx);
+      }
+    }
+  };
+
   function buildQuestionCardHtml(q, idx) {
     const picked = state.answers[q.id];
     const isAnswered = Boolean(picked);
+    const isRevealed = state.revealedIds.has(q.id);
     const optionKeys = ["A", "B", "C", "D"].filter((k) => q.options[k] !== undefined);
 
     const optionsHtml = optionKeys
       .map((key) => {
         let cls = "option-btn";
-        if (isAnswered) {
+        if (isRevealed && !isAnswered) {
+          if (q.answer && key === q.answer) cls += " opt-correct";
+        } else if (isAnswered) {
           if (q.answer === null) {
             if (picked === key) cls += " opt-selected-unknown";
           } else if (key === q.answer) {
@@ -354,15 +374,29 @@
       })
       .join("");
 
+    const revealNoteHtml = !isAnswered && isRevealed
+      ? `<div class="feedback-box ${q.answer ? "feedback-correct" : "feedback-unknown"}">
+          <div class="feedback-header">
+            <span>${q.answer ? `👁️ Đang hiện đáp án đúng: <strong>${q.answer}</strong>` : '⚠️ Câu này bảng đáp án gốc đang để dấu "?"'}</span>
+          </div>
+          ${q.ref ? `<div class="feedback-ref">📚 ${escapeHtml(q.ref)}</div>` : ""}
+        </div>`
+      : "";
+
     return `
       <article class="question-card" id="q-card-${idx}">
         <div class="question-meta">
           <span class="q-badge">Câu ${idx + 1} / ${state.questions.length} (Gốc: Câu ${q.num})</span>
-          <span>${escapeHtml(q.sectionTitle)}</span>
+          <div class="q-action-btns">
+            <span>${escapeHtml(q.sectionTitle)}</span>
+            <button class="btn-reveal ${isRevealed ? "is-revealed" : ""}" onclick="toggleQuestionReveal('${q.id}', ${idx})" title="Ẩn hoặc hiện đáp án câu này">
+              ${isRevealed ? "🙈 Ẩn" : "👁️ Hiện"}
+            </button>
+          </div>
         </div>
         <p class="question-text">${escapeHtml(q.question)}</p>
         <div class="options-list">${optionsHtml}</div>
-        ${buildFeedbackHtml(q, picked)}
+        ${isAnswered ? buildFeedbackHtml(q, picked) : revealNoteHtml}
       </article>`;
   }
 

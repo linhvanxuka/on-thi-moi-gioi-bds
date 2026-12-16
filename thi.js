@@ -21,6 +21,7 @@
     answers: {}, // { [qId]: "A" | "B" | "C" | "D" }
     wrongIds: bank.wrong,
     flaggedIds: bank.flagged,
+    revealedIds: new Set(),
     currentIndex: 0,
     viewMode: "focus",
     quizTitle: "",
@@ -233,6 +234,7 @@
     state.currentIndex = restored ? (restored.currentIndex || 0) : 0;
     state.quizTitle = title;
     state.isSubmitted = false;
+    state.revealedIds = new Set();
     state.isExpired = false;
 
     document.getElementById("home-screen").style.display = "none";
@@ -428,13 +430,15 @@
 
   function buildQuestionCardHtml(q, idx) {
     const picked = state.answers[q.id];
+    const isRevealed = state.revealedIds.has(q.id);
     const optionKeys = ["A", "B", "C", "D"].filter((k) => q.options[k] !== undefined);
 
     const optionsHtml = optionKeys
       .map((key) => {
         let cls = "option-btn";
         if (!state.isSubmitted) {
-          if (picked === key) cls += " opt-picked";
+          if (isRevealed && q.answer && key === q.answer) cls += " opt-correct";
+          else if (picked === key) cls += " opt-picked";
         } else {
           if (key === q.answer) cls += " opt-correct";
           else if (picked === key) cls += " opt-wrong";
@@ -451,6 +455,15 @@
       })
       .join("");
 
+    const revealNoteHtml = !state.isSubmitted && isRevealed
+      ? `<div class="feedback-box ${q.answer ? "feedback-correct" : "feedback-unknown"}">
+          <div class="feedback-header">
+            <span>${q.answer ? `👁️ Đang hiện đáp án đúng: <strong>${q.answer}</strong>` : '⚠️ Câu này bảng đáp án gốc đang để dấu "?"'}</span>
+          </div>
+          ${q.ref ? `<div class="feedback-ref">📚 ${escapeHtml(q.ref)}</div>` : ""}
+        </div>`
+      : "";
+
     const isFlagged = state.flaggedIds.has(q.id);
     return `
       <article class="question-card" id="q-card-${idx}">
@@ -459,15 +472,30 @@
             <span class="q-badge">Câu ${idx + 1} / ${state.questions.length} (Gốc: Câu ${q.num})</span>
             <span>${escapeHtml(q.sectionTitle)}</span>
           </div>
-          <button class="btn-flag ${isFlagged ? "is-flagged" : ""}" onclick="toggleFlag('${q.id}', ${idx})">
-            ${isFlagged ? "⭐ Đã đánh dấu 50/50" : "☆ Đánh dấu 50/50"}
-          </button>
+          <div class="q-action-btns">
+            <button class="btn-reveal ${isRevealed ? "is-revealed" : ""}" onclick="toggleQuestionReveal('${q.id}', ${idx})" title="Ẩn hoặc hiện đáp án câu này">
+              ${isRevealed ? "🙈 Ẩn" : "👁️ Hiện"}
+            </button>
+            <button class="btn-flag ${isFlagged ? "is-flagged" : ""}" onclick="toggleFlag('${q.id}', ${idx})">
+              ${isFlagged ? "⭐ Đã đánh dấu 50/50" : "☆ Đánh dấu 50/50"}
+            </button>
+          </div>
         </div>
         <p class="question-text">${escapeHtml(q.question)}</p>
         <div class="options-list">${optionsHtml}</div>
-        ${buildFeedbackHtml(q, picked)}
+        ${state.isSubmitted ? buildFeedbackHtml(q, picked) : revealNoteHtml}
       </article>`;
   }
+
+  window.toggleQuestionReveal = function (qId, idx) {
+    if (state.revealedIds.has(qId)) state.revealedIds.delete(qId);
+    else state.revealedIds.add(qId);
+    if (state.viewMode === "focus") renderFocus();
+    else {
+      const el = document.querySelector(`#list-container #q-card-${idx}`);
+      if (el) el.outerHTML = buildQuestionCardHtml(state.questions[idx], idx);
+    }
+  };
 
   window.toggleFlag = function (qId, idx) {
     if (state.flaggedIds.has(qId)) state.flaggedIds.delete(qId);
