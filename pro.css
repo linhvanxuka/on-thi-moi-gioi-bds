@@ -348,3 +348,130 @@
   color: var(--text);
   margin-right: 4px;
 }
+
+/* ===== PRO 3: LẶP VÒNG HIỆN / ẨN ===== */
+.pro3-badge {
+  background: linear-gradient(135deg, #059669, #0284c7);
+}
+
+.pro3-round-bar {
+  background: var(--surface);
+  border: 2px solid #bfdbfe;
+  border-radius: 12px;
+  padding: 12px 16px;
+  margin-bottom: 14px;
+  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.06);
+}
+
+.pro3-round-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.pro3-round-status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 0.95rem;
+}
+
+.pro3-round-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-weight: 800;
+  font-size: 0.85rem;
+  color: #fff;
+}
+
+.pro3-round-pill.is-show {
+  background: linear-gradient(135deg, #16a34a, #059669);
+}
+
+.pro3-round-pill.is-hide {
+  background: linear-gradient(135deg, #2563eb, #7c3aed);
+}
+
+.pro3-round-count {
+  font-size: 0.82rem;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.pro3-round-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.pro3-steps-track {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.pro3-step-chip {
+  border: 1px solid var(--border);
+  background: var(--surface-soft);
+  color: var(--muted);
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.pro3-step-chip:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.pro3-step-chip.is-done {
+  background: #f0fdf4;
+  border-color: #86efac;
+  color: #15803d;
+}
+
+.pro3-step-chip.is-active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+  box-shadow: 0 2px 6px rgba(37, 99, 235, 0.25);
+}
+
+.pro3-step-arrow {
+  color: #94a3b8;
+  font-size: 0.78rem;
+  user-select: none;
+}
+
+.pro3-study-next-box {
+  margin-top: 16px;
+  background: #f0fdf4;
+  border: 1.5px solid #86efac;
+  border-radius: 12px;
+  padding: 16px 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.option-btn.pro3-reveal-opt:disabled {
+  opacity: 1;
+  cursor: default;
+}

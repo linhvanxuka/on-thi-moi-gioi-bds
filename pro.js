@@ -3,6 +3,8 @@
   const INSIGHTS = window.STUDY_INSIGHTS || { tips: {}, hardNumbersIds: [], trapIds: [], cmTopics: {}, cheatsheet: {} };
   const STORAGE_KEY = "bds_exam_pro_state_v1";
   const IS_PRO2 = window.PRO_MODE === "pro2";
+  const IS_PRO3 = window.PRO_MODE === "pro3";
+  const IS_SMALL_PACK = IS_PRO2 || IS_PRO3;
 
   function loadProState() {
     try {
@@ -35,6 +37,13 @@
     remainingSeconds: 0,
     timerId: null,
     isExpired: false,
+    // Pro 3 loop state
+    baseQuestions: [],
+    baseTitle: "",
+    baseDurationMinutes: 0,
+    pro3Round: 1,
+    pro3LastWrongIds: new Set(),
+    pro3FilteredMode: false,
   };
 
   function saveProState() {
@@ -117,7 +126,7 @@
 
   function renderHomeLists() {
     const csList = document.getElementById("cs-sections-list");
-    if (IS_PRO2) {
+    if (IS_SMALL_PACK) {
       const csItems = [];
       for (const sec of DATA.co_so.sections) {
         const shortTitle = sec.title.replace(/^PHẦN\s+[IVXLCDM]+\.\s*/i, "");
@@ -179,7 +188,7 @@
 
     // Render Chuyen Mon chunks (25q/30m in Pro 2, 50q in Pro)
     const cmAll = getAllQuestions("chuyen_mon");
-    const chunkSize = IS_PRO2 ? 25 : 50;
+    const chunkSize = IS_SMALL_PACK ? 25 : 50;
     const cmChunks = [];
     for (let i = 0; i < cmAll.length; i += chunkSize) {
       const slice = cmAll.slice(i, i + chunkSize);
@@ -194,20 +203,20 @@
         endIdx: i + slice.length,
       });
     }
-    const chunkMins = IS_PRO2 ? 30 : 0;
+    const chunkMins = IS_SMALL_PACK ? 30 : 0;
     document.getElementById("cm-chunks-list").innerHTML = cmChunks
       .map(
         (ch) => `
         <button class="section-item" onclick="startCmChunk(${ch.startIdx}, ${ch.endIdx}, 'Chuyên môn - Cụm ${ch.index} (Câu ${ch.startNum}–${ch.endNum})', ${chunkMins})">
           <span class="section-item-title">Cụm ${ch.index}: Câu ${ch.startNum} – ${ch.endNum}</span>
-          <span class="section-item-count">${IS_PRO2 ? `${ch.done}/${ch.count} chắc • 30p` : `${ch.count} câu`}</span>
+          <span class="section-item-count">${IS_SMALL_PACK ? `${ch.done}/${ch.count} chắc • 30p` : `${ch.count} câu`}</span>
         </button>`
       )
       .join("");
   }
 
   function initHome() {
-    if (IS_PRO2) {
+    if (IS_SMALL_PACK) {
       let csPackCount = 0;
       for (const sec of DATA.co_so.sections) {
         csPackCount += Math.ceil(sec.questions.length / 25);
@@ -284,7 +293,198 @@
     return Math.min(120, Math.max(1, Math.ceil((count || 1) * 1.2)));
   }
 
+  function isPro3ShowRound() {
+    return IS_PRO3 && state.pro3Round % 2 === 1;
+  }
+
+  function getPro3RoundMeta(round) {
+    const isShow = round % 2 === 1;
+    const isFilter = round >= 6;
+    if (round === 1) return { isShow: true, isFilter: false, short: "V1 Hiện", desc: "👁️ Hiện đáp án đúng (Đọc ghi nhớ)" };
+    if (round === 2) return { isShow: false, isFilter: false, short: "V2 Ẩn", desc: "✍️ Ẩn đáp án — Thi thử" };
+    if (round === 3) return { isShow: true, isFilter: false, short: "V3 Hiện", desc: "👁️ Hiện đáp án (Quay lại Vòng 1)" };
+    if (round === 4) return { isShow: false, isFilter: false, short: "V4 Ẩn", desc: "✍️ Ẩn đáp án — Thi thử (Quay lại Vòng 2)" };
+    if (round === 5) return { isShow: true, isFilter: false, short: "V5 Hiện", desc: "👁️ Hiện đáp án (Ôn trước vòng lọc)" };
+    if (isShow) {
+      return {
+        isShow: true,
+        isFilter: true,
+        short: `V${round} Hiện`,
+        desc: "👁️ Hiện đáp án — Câu Sai + 50/50",
+      };
+    }
+    return {
+      isShow: false,
+      isFilter: true,
+      short: `V${round} Ẩn (Sai+50/50)`,
+      desc: "🎯 Ẩn đáp án — Chỉ câu làm sai + 50/50",
+    };
+  }
+
+  function syncPro3WrongFromCurrentRound() {
+    if (!IS_PRO3 || isPro3ShowRound()) return;
+    for (const q of state.questions) {
+      const picked = state.answers[q.id];
+      if (!picked || !q.answer) continue;
+      if (picked === q.answer) state.pro3LastWrongIds.delete(q.id);
+      else state.pro3LastWrongIds.add(q.id);
+    }
+  }
+
+  function getPro3FocusQuestions() {
+    const hasSessionWrong = state.pro3LastWrongIds.size > 0;
+    return state.baseQuestions.filter((q) => {
+      if (state.flaggedIds.has(q.id)) return true;
+      if (hasSessionWrong) return state.pro3LastWrongIds.has(q.id);
+      return state.wrongIds.has(q.id);
+    });
+  }
+
+  function renderPro3RoundBar() {
+    if (!IS_PRO3) return;
+    const bar = document.getElementById("pro3-round-bar");
+    if (!bar) return;
+
+    const r = state.pro3Round;
+    const meta = getPro3RoundMeta(r);
+    const nextMeta = getPro3RoundMeta(r + 1);
+
+    const badge = document.getElementById("pro3-round-badge");
+    badge.textContent = `Vòng ${r}`;
+    badge.className = `pro3-round-pill ${meta.isShow ? "is-show" : "is-hide"}`;
+
+    document.getElementById("pro3-round-desc").textContent = meta.desc;
+    document.getElementById("pro3-round-count").textContent =
+      state.pro3FilteredMode
+        ? `${state.questions.length}/${state.baseQuestions.length} câu (Đã lọc)`
+        : `${state.questions.length} câu`;
+
+    const nextLabel = nextMeta.isShow
+      ? `▶ Sang Vòng ${r + 1}: Hiện đáp án`
+      : nextMeta.isFilter
+      ? `▶ Sang Vòng ${r + 1}: Ẩn (Sai + 50/50)`
+      : `▶ Sang Vòng ${r + 1}: Ẩn đáp án (Thi)`;
+
+    const btnTopNext = document.getElementById("btn-pro3-next-round");
+    if (btnTopNext) btnTopNext.textContent = nextLabel;
+
+    const btnFullReset = document.getElementById("btn-pro3-full-reset");
+    if (btnFullReset) {
+      btnFullReset.style.display = state.pro3FilteredMode ? "inline-flex" : "none";
+      btnFullReset.textContent = `📚 Đủ đề gốc (${state.baseQuestions.length} câu)`;
+    }
+
+    const studyBox = document.getElementById("pro3-study-next-box");
+    if (studyBox) {
+      studyBox.style.display = meta.isShow ? "flex" : "none";
+      const t = document.getElementById("pro3-study-next-title");
+      const s = document.getElementById("pro3-study-next-sub");
+      const b = document.getElementById("btn-pro3-study-next");
+      if (t) t.textContent = `👀 Đã xem xong Vòng ${r} (Hiện đáp án)?`;
+      if (s) {
+        s.textContent = nextMeta.isFilter
+          ? "Bấm nút bên cạnh để sang vòng Ẩn đáp án — CHỈ thi các câu làm sai + 50/50!"
+          : "Bấm nút bên cạnh để ẩn đáp án và tự thi kiểm tra trí nhớ ngay!";
+      }
+      if (b) b.textContent = nextLabel;
+    }
+
+    // Render step chips: V1..max(6, r+1)
+    const maxStep = Math.max(6, r + 1);
+    const track = document.getElementById("pro3-steps-track");
+    if (track) {
+      const chips = [];
+      for (let i = 1; i <= maxStep; i++) {
+        const m = getPro3RoundMeta(i);
+        const cls = ["pro3-step-chip"];
+        if (i === r) cls.push("is-active");
+        else if (i < r) cls.push("is-done");
+        chips.push(`<button class="${cls.join(" ")}" onclick="startPro3Round(${i})">${m.short}</button>`);
+      }
+      track.innerHTML = chips.join('<span class="pro3-step-arrow">→</span>');
+    }
+
+    // Ẩn/hiện cụm Đúng/Sai inline ở vòng Hiện
+    const statsInline = document.getElementById("quiz-stats-inline");
+    if (statsInline) statsInline.style.display = meta.isShow ? "none" : "flex";
+  }
+
+  window.startPro3Round = function (roundNum, forceFullBase = false) {
+    if (!IS_PRO3) return;
+    syncPro3WrongFromCurrentRound();
+
+    const meta = getPro3RoundMeta(roundNum);
+    let targetQs = state.baseQuestions;
+    let filtered = false;
+
+    if (meta.isFilter && !forceFullBase) {
+      const focusQs = getPro3FocusQuestions();
+      if (focusQs.length === 0) {
+        const goFull = confirm(
+          "🎉 Tuyệt vời! Bạn không còn câu làm sai hay câu 50/50 nào trong bộ này.\n\nBấm OK để tiếp tục vòng này với toàn bộ bộ câu hỏi gốc, hoặc Hủy để ở lại."
+        );
+        if (!goFull) return;
+        targetQs = state.baseQuestions;
+        filtered = false;
+      } else {
+        targetQs = focusQs;
+        filtered = true;
+      }
+    }
+
+    const shuffleQs = document.getElementById("opt-shuffle-questions").checked;
+    const shuffleOpts = document.getElementById("opt-shuffle-options").checked;
+    const finalQs = shuffleQs ? shuffleArray(targetQs) : [...targetQs];
+
+    state.pro3Round = roundNum;
+    state.pro3FilteredMode = filtered;
+    state.questions = finalQs;
+    state.answers = {};
+    state.optionOrderMap = {};
+    for (const q of finalQs) {
+      const keys = Object.keys(q.options);
+      state.optionOrderMap[q.id] = shuffleOpts ? shuffleArray(keys) : keys;
+    }
+    state.currentIndex = 0;
+
+    document.getElementById("finish-banner").style.display = "none";
+    const liveBar = document.getElementById("live-retry-bar");
+    if (liveBar) liveBar.style.display = "none";
+
+    if (meta.isShow) {
+      stopTimer();
+      const pill = document.getElementById("timer-pill");
+      if (pill) pill.style.display = "none";
+    } else {
+      const mins =
+        !filtered && state.baseDurationMinutes > 0
+          ? state.baseDurationMinutes
+          : calcDefaultMinutes(finalQs.length);
+      startTimer(mins);
+    }
+
+    renderPro3RoundBar();
+    renderQuiz();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
   function launchQuiz(questions, title, durationMinutes = 0) {
+    if (IS_PRO3) {
+      state.baseQuestions = [...questions];
+      state.baseTitle = title;
+      state.baseDurationMinutes = durationMinutes;
+      state.quizTitle = title;
+      state.pro3LastWrongIds = new Set();
+      state.pro3FilteredMode = false;
+
+      document.getElementById("home-screen").style.display = "none";
+      document.getElementById("quiz-screen").style.display = "block";
+      document.getElementById("topbar-actions").style.display = "flex";
+      document.getElementById("quiz-title").textContent = title;
+      window.startPro3Round(1, true);
+      return;
+    }
+
     const shuffleQs = document.getElementById("opt-shuffle-questions").checked;
     const shuffleOpts = document.getElementById("opt-shuffle-options").checked;
 
@@ -380,6 +580,12 @@
   };
 
   window.resetCurrentQuiz = function () {
+    if (IS_PRO3) {
+      if (!confirm("Bạn muốn quay về Vòng 1 (Hiện đáp án) với toàn bộ đề gốc?")) return;
+      state.pro3LastWrongIds = new Set();
+      window.startPro3Round(1, true);
+      return;
+    }
     if (!confirm("Bạn muốn làm lại toàn bộ đề này từ đầu?")) return;
     launchQuiz(state.questions, state.quizTitle, state.durationMinutes);
   };
@@ -401,6 +607,7 @@
   };
 
   window.selectAnswer = function (qId, optKey, idx) {
+    if (isPro3ShowRound()) return;
     if (state.answers[qId]) return;
     const q = state.questions[idx];
     state.answers[qId] = optKey;
@@ -408,10 +615,12 @@
     if (q.answer) {
       if (optKey === q.answer) {
         state.masteredIds.add(qId);
+        if (IS_PRO3) state.pro3LastWrongIds.delete(qId);
         // Không tự động xóa khỏi wrongIds; chỉ xóa khi người dùng tự bấm ➖ Xóa trong Bảng Sai & 50/50
       } else {
         state.wrongIds.add(qId);
         state.masteredIds.delete(qId);
+        if (IS_PRO3) state.pro3LastWrongIds.add(qId);
       }
       saveProState();
     }
@@ -469,6 +678,7 @@
   }
 
   function buildQuestionCardHtml(q, idx, showNavButtons) {
+    const showMode = isPro3ShowRound();
     const picked = state.answers[q.id];
     const dispItems = getDisplayLabels(q);
     const isFlagged = state.flaggedIds.has(q.id);
@@ -477,7 +687,10 @@
     const optionsHtml = dispItems
       .map((item) => {
         const classes = ["option-btn"];
-        if (picked) {
+        if (showMode) {
+          classes.push("pro3-reveal-opt");
+          if (q.answer && item.origKey === q.answer) classes.push("opt-correct");
+        } else if (picked) {
           if (q.answer) {
             if (item.origKey === q.answer) classes.push("opt-correct");
             else if (item.origKey === picked) classes.push("opt-wrong");
@@ -486,8 +699,8 @@
           }
         }
         return `
-          <button class="${classes.join(" ")}" ${picked ? "disabled" : ""}
-            onclick="selectAnswer('${q.id}', '${item.origKey}', ${idx})">
+          <button class="${classes.join(" ")}" ${showMode || picked ? "disabled" : ""}
+            ${showMode ? "" : `onclick="selectAnswer('${q.id}', '${item.origKey}', ${idx})"`}>
             <span class="option-letter">${item.dispLetter}</span>
             <span class="opt-text">${escapeHtml(item.text)}</span>
           </button>`;
@@ -513,7 +726,7 @@
         </div>
         <div class="q-text"><strong>Câu ${idx + 1}.</strong> ${escapeHtml(q.question)}</div>
         <div class="options-list">${optionsHtml}</div>
-        ${renderFeedbackHtml(q, picked, dispItems)}
+        ${showMode ? "" : renderFeedbackHtml(q, picked, dispItems)}
         ${navHtml}
       </div>`;
   }
@@ -560,6 +773,10 @@
   function updateLiveRetryBar() {
     const bar = document.getElementById("live-retry-bar");
     if (!bar) return;
+    if (isPro3ShowRound()) {
+      bar.style.display = "none";
+      return;
+    }
     const sessionWrong = state.questions.filter((q) => state.answers[q.id] && q.answer && state.answers[q.id] !== q.answer);
     const sessionFlagged = state.questions.filter((q) => state.flaggedIds.has(q.id));
     const focusSet = new Set([...sessionWrong.map((q) => q.id), ...sessionFlagged.map((q) => q.id)]);
@@ -607,6 +824,23 @@
     document.getElementById("btn-retry-wrong-session").style.display = wrong > 0 ? "inline-flex" : "none";
     document.getElementById("btn-retry-flagged-session").style.display = sessionFlagged > 0 ? "inline-flex" : "none";
     document.getElementById("btn-retry-focus-session").style.display = sessionFocus > 0 ? "inline-flex" : "none";
+
+    if (IS_PRO3) {
+      syncPro3WrongFromCurrentRound();
+      const nextRound = state.pro3Round + 1;
+      const nextMeta = getPro3RoundMeta(nextRound);
+      const btnNext = document.getElementById("btn-pro3-finish-next");
+      const titleEl = document.getElementById("finish-banner-title");
+      if (titleEl) titleEl.textContent = `🎉 Hoàn thành Vòng ${state.pro3Round}!`;
+      if (btnNext) {
+        btnNext.style.display = "inline-flex";
+        btnNext.textContent = nextMeta.isShow
+          ? `▶ Sang Vòng ${nextRound}: Hiện đáp án`
+          : nextMeta.isFilter
+          ? `▶ Sang Vòng ${nextRound}: Ẩn (Sai + 50/50)`
+          : `▶ Sang Vòng ${nextRound}: Ẩn đáp án (Thi)`;
+      }
+    }
   }
 
   function renderNavGrid() {
@@ -756,7 +990,7 @@
 
     const key = e.key.toUpperCase();
     const keyIdx = { "1": 0, "2": 1, "3": 2, "4": 3, A: 0, B: 1, C: 2, D: 3 }[key];
-    if (keyIdx !== undefined) {
+    if (keyIdx !== undefined && !isPro3ShowRound()) {
       const q = state.questions[state.currentIndex];
       if (q && !state.answers[q.id]) {
         const order = state.optionOrderMap[q.id] || Object.keys(q.options);
@@ -881,6 +1115,21 @@
     const lbl = document.getElementById("lbl-shuffle-mode");
     if (lbl) lbl.textContent = e.target.checked ? "🔀 Đang đảo A/B/C/D" : "🔀 Đảo đáp án A/B/C/D";
   });
+
+  if (IS_PRO3) {
+    const bindNext = (id) => {
+      const el = document.getElementById(id);
+      if (el) el.addEventListener("click", () => window.startPro3Round(state.pro3Round + 1));
+    };
+    bindNext("btn-pro3-next-round");
+    bindNext("btn-pro3-study-next");
+    bindNext("btn-pro3-finish-next");
+
+    const btnFullReset = document.getElementById("btn-pro3-full-reset");
+    if (btnFullReset) {
+      btnFullReset.addEventListener("click", () => window.startPro3Round(state.pro3Round, true));
+    }
+  }
 
   initHome();
 })();
