@@ -552,3 +552,109 @@
   font-size: 0.72rem;
   color: var(--muted);
 }
+
+/* ===== PRO 6: 4 ĐỀ PHỦ 100% + CHIA ĐỢT 25 CÂU ===== */
+.pro6-badge {
+  background: linear-gradient(135deg, #ea580c, #dc2626);
+}
+
+.pro6-exams-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.pro6-exam-card {
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+.pro6-exam-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.pro6-exam-num {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #ffedd5;
+  color: #c2410c;
+  font-weight: 800;
+  font-size: 0.78rem;
+  margin-right: 6px;
+}
+
+.pro6-exam-progress {
+  display: inline-block;
+  margin-left: 6px;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.pro6-batch-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+@media (max-width: 520px) {
+  .pro6-batch-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.pro6-batch-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 9px 11px;
+  border: 1px solid #cbd5e1;
+  border-radius: 9px;
+  background: #fff;
+  cursor: pointer;
+  text-align: left;
+  transition: all 0.15s ease;
+}
+
+.pro6-batch-btn:hover {
+  border-color: #ea580c;
+  background: #fff7ed;
+}
+
+.pro6-batch-btn.is-done-all {
+  border-color: #22c55e;
+  background: #f0fdf4;
+}
+
+.pro6-batch-btn strong {
+  font-size: 0.88rem;
+  color: #0f172a;
+}
+
+.pro6-batch-time {
+  color: #ea580c;
+  font-weight: 700;
+}
+
+.pro6-batch-range {
+  font-size: 0.8rem;
+  color: #334155;
+}
+
+.pro6-batch-btn small {
+  font-size: 0.76rem;
+  color: var(--muted);
+}
+
+.pro6-loop-bar {
+  border-color: #fed7aa;
+}

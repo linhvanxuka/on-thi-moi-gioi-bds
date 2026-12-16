@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ôn Thi BĐS Pro 6 — 4 Đề Phủ 100% Kho 811 Câu (Chia Đợt 25 Câu / 30 Phút)</title>
+  <link rel="stylesheet" href="styles.css?v=20261216f" />
+  <link rel="stylesheet" href="pro.css?v=20261216f" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-badge pro6-badge">PRO 6</span>
+        <div>
+          <h1>Ôn Thi Môi Giới BĐS — Bản Pro 6</h1>
+          <p class="copyright-line">Bản quyền Web thuộc về <strong>Nguyễn Quang Hoà</strong> - <strong>0356084339</strong></p>
+          <p class="subtitle">8 Đề phủ trọn 100% kho 811 câu (0 câu trùng) • Chia từng Đợt 25 câu / 30 phút • Vòng lặp &amp; Sổ tay Sai/50-50</p>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <div class="topbar-actions" id="topbar-actions" style="display: none;">
+          <div class="timer-pill" id="timer-pill" style="display: none;" title="Thời gian còn lại">
+            <span>⏱️</span>
+            <strong id="timer-value">30:00</strong>
+          </div>
+          <div class="score-pill" title="Điểm hiện tại">
+            <span class="score-label">Điểm:</span>
+            <strong id="score-value">0</strong>/<span id="score-total">0</span>
+          </div>
+          <button class="btn btn-outline btn-sm" id="btn-back-home">← Trang chủ Pro 6</button>
+        </div>
+        <a href="thi.html" class="btn btn-outline btn-sm" style="text-decoration:none; border-color:#0f766e; color:#0f766e;">📝 Thi thử</a>
+        <a href="pro3.html" class="btn btn-outline btn-sm" style="text-decoration:none; border-color:#059669; color:#059669;">🔁 Bản Pro 3</a>
+        <a href="pro2.html" class="btn btn-outline btn-sm" style="text-decoration:none; border-color:#7c3aed; color:#7c3aed;">⚡ Bản Pro 2</a>
+        <a href="pro.html" class="btn btn-outline btn-sm" style="text-decoration:none; border-color:#2563eb; color:#2563eb;">✨ Bản Pro</a>
+        <button class="btn btn-outline btn-sm" id="btn-open-cheatsheet" title="Tra nhanh bảng số liệu, thẩm quyền và bẫy">📖 Bảng Mẹo &amp; Số Liệu</button>
+        <a href="index.html" class="btn btn-outline btn-sm" style="text-decoration:none;">← Bản cũ</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- MÀN HÌNH CHỦ PRO 6 -->
+    <section id="home-screen" class="home-screen">
+      <!-- Bảng tiến độ phủ 100% kho 811 câu -->
+      <div class="pro-dashboard">
+        <div class="pro-dash-head">
+          <div>
+            <h2>⚡ Tiến độ phủ trọn 100% kho 811 câu (4 Đề Cơ sở + 4 Đề Chuyên môn • 0 câu trùng)</h2>
+            <p class="muted-text">
+              Mỗi Đề chia sẵn từng <strong>Đợt 25 câu • đồng hồ 30:00</strong>. Học hết 4 Đề Cơ sở (413 câu) và 4 Đề Chuyên môn (398 câu) là quét sạch 100% ngân hàng đề!
+            </p>
+          </div>
+          <div class="pro-options-bar">
+            <label class="toggle-chip" title="Mặc định không đảo A/B/C/D; tích vào để đảo đáp án">
+              <input type="checkbox" id="opt-shuffle-options" />
+              <span id="lbl-shuffle-mode">🔀 Đảo đáp án A/B/C/D</span>
+            </label>
+            <label class="toggle-chip" title="Trộn thứ tự câu hỏi khi bắt đầu">
+              <input type="checkbox" id="opt-shuffle-questions" />
+              <span>🎲 Trộn câu hỏi</span>
+            </label>
+            <button class="btn btn-outline btn-sm" id="btn-open-notebook" style="border-color:#dc2626; color:#dc2626;">📋 Bảng Sai &amp; 50/50</button>
+            <button class="btn btn-outline btn-sm" id="btn-reset-progress" title="Xóa lịch sử đã chắc / sai / 50-50">🗑️ Reset tiến độ</button>
+          </div>
+        </div>
+
+        <div class="mastery-bar-wrap">
+          <div class="mastery-bar-labels">
+            <span>Đã chắc: <strong id="stat-mastered">0</strong> / <strong id="stat-total-all">811</strong> câu</span>
+            <strong id="stat-mastered-pct">0%</strong>
+          </div>
+          <div class="mastery-track">
+            <div class="mastery-fill" id="mastery-fill" style="width: 0%;"></div>
+          </div>
+        </div>
+
+        <div class="funnel-cards">
+          <div class="funnel-card funnel-wrong">
+            <div class="funnel-num" id="cnt-wrong">0</div>
+            <div class="funnel-label">Câu làm sai</div>
+            <button class="btn btn-warning btn-sm" id="btn-run-wrong" disabled>Cày lại câu sai</button>
+          </div>
+          <div class="funnel-card funnel-flag">
+            <div class="funnel-num" id="cnt-flagged">0</div>
+            <div class="funnel-label">Câu phân vân 50/50</div>
+            <button class="btn btn-secondary btn-sm" id="btn-run-flagged" disabled>Ôn câu 50/50</button>
+          </div>
+          <div class="funnel-card funnel-unseen">
+            <div class="funnel-num" id="cnt-unseen">811</div>
+            <div class="funnel-label">Câu chưa làm</div>
+            <button class="btn btn-primary btn-sm" id="btn-run-unseen">Làm tiếp câu mới</button>
+          </div>
+          <div class="funnel-card funnel-focus">
+            <div class="funnel-num" id="cnt-focus">0</div>
+            <div class="funnel-label">Gom Sai + 50/50</div>
+            <button class="btn btn-primary btn-sm" id="btn-run-focus" disabled>Ôn Sai + 50/50</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2 CỘT: 4 ĐỀ CƠ SỞ (413 CÂU) + 4 ĐỀ CHUYÊN MÔN (398 CÂU) -->
+      <div class="parts-grid">
+        <!-- PHẦN I: KIẾN THỨC CƠ SỞ -->
+        <div class="part-card">
+          <div class="part-header">
+            <span class="part-tag part-tag-cs">Phần I</span>
+            <h3>Kiến thức Cơ sở — 4 Đề phủ 100%</h3>
+            <span class="part-meta" id="cs-total-meta">413 câu • 4 Đề (0 câu trùng)</span>
+          </div>
+          <div id="pro6-cs-exams" class="pro6-exams-list"></div>
+        </div>
+
+        <!-- PHẦN II: KIẾN THỨC CHUYÊN MÔN -->
+        <div class="part-card">
+          <div class="part-header">
+            <span class="part-tag part-tag-cm">Phần II</span>
+            <h3>Kiến thức Chuyên môn — 4 Đề phủ 100%</h3>
+            <span class="part-meta" id="cm-total-meta">398 câu • 4 Đề (0 câu trùng)</span>
+          </div>
+          <div id="pro6-cm-exams" class="pro6-exams-list"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- MÀN HÌNH LÀM BÀI PRO 6 -->
+    <section id="quiz-screen" class="quiz-screen" style="display: none;">
+      <!-- Thanh chế độ Vòng lặp Hiện / Ẩn của Pro 6 -->
+      <div id="pro6-loop-bar" class="pro3-round-bar pro6-loop-bar">
+        <div class="pro3-round-top" style="margin-bottom:0;">
+          <div class="pro3-round-status">
+            <span class="pro3-round-pill is-hide" id="pro6-mode-badge">✍️ Đang thi (Ẩn đáp án)</span>
+            <span class="pro3-round-count" id="pro6-round-count">25 câu</span>
+          </div>
+          <div class="pro3-round-actions">
+            <button class="btn btn-outline btn-sm" id="btn-pro6-toggle-reveal">👁️ Chuyển sang Hiện đáp án (Đọc ghi nhớ)</button>
+            <button class="btn btn-outline btn-sm" onclick="resetCurrentQuiz()">🔄 Làm lại toàn bộ đợt này</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="quiz-toolbar">
+        <div class="quiz-title-wrap">
+          <h2 id="quiz-title">Đang làm bài</h2>
+          <div class="quiz-stats-inline" id="quiz-stats-inline">
+            <span class="stat-chip stat-correct">Đúng: <strong id="stat-correct">0</strong></span>
+            <span class="stat-chip stat-wrong">Sai: <strong id="stat-wrong">0</strong></span>
+            <span class="stat-chip stat-remain">Chưa làm: <strong id="stat-remain">0</strong></span>
+          </div>
+        </div>
+        <div class="quiz-controls">
+          <div class="mode-switch" role="group" aria-label="Chế độ hiển thị">
+            <button class="mode-btn active" id="mode-focus-btn" onclick="setViewMode('focus')">Từng câu</button>
+            <button class="mode-btn" id="mode-list-btn" onclick="setViewMode('list')">Danh sách</button>
+          </div>
+          <button class="btn btn-outline btn-sm" id="btn-reset-quiz">Làm lại từ đầu</button>
+        </div>
+      </div>
+
+      <div id="live-retry-bar" class="live-retry-bar" style="display: none;">
+        <span class="live-retry-label">⚡ Làm lại tức thì:</span>
+        <button class="btn btn-warning btn-sm" id="btn-live-retry-wrong" disabled>🔁 Làm lại câu sai (0)</button>
+        <button class="btn btn-secondary btn-sm" id="btn-live-retry-flagged" disabled>⭐ Làm lại câu 50/50 (0)</button>
+        <button class="btn btn-primary btn-sm" id="btn-live-retry-focus" disabled>🎯 Làm lại Sai + 50/50 (0)</button>
+        <button class="btn btn-outline btn-sm" id="btn-live-retry-all" onclick="resetCurrentQuiz()">🔄 Làm lại toàn bộ đợt này</button>
+      </div>
+
+      <div class="quiz-layout">
+        <div class="quiz-main">
+          <div id="focus-container"></div>
+          <div id="list-container" style="display: none;"></div>
+
+          <div id="finish-banner" class="finish-banner" style="display: none;">
+            <h3>🎉 Bạn đã hoàn thành đợt ôn luyện!</h3>
+            <p id="finish-summary-text"></p>
+            <div class="finish-actions">
+              <button class="btn btn-warning" id="btn-retry-wrong-session" style="display: none;">
+                Làm lại câu sai trong đợt này
+              </button>
+              <button class="btn btn-secondary" id="btn-retry-flagged-session" style="display: none;">
+                Làm lại câu 50/50
+              </button>
+              <button class="btn btn-primary" id="btn-retry-focus-session" style="display: none;">
+                Làm lại Sai + 50/50
+              </button>
+              <button class="btn btn-secondary" onclick="resetCurrentQuiz()">Làm lại toàn bộ đợt này</button>
+              <button class="btn btn-outline" onclick="goHome()">Về trang chủ Pro 6</button>
+            </div>
+          </div>
+        </div>
+
+        <aside class="quiz-sidebar">
+          <div class="sidebar-card">
+            <div class="sidebar-header">
+              <span>Bảng câu hỏi</span>
+              <span class="sidebar-progress" id="sidebar-progress">0/0</span>
+            </div>
+            <div class="nav-legend">
+              <span><i class="dot dot-correct"></i> Đúng</span>
+              <span><i class="dot dot-wrong"></i> Sai</span>
+              <span><i class="dot dot-empty"></i> Chưa làm</span>
+            </div>
+            <div class="nav-grid" id="nav-grid"></div>
+          </div>
+        </aside>
+      </div>
+    </section>
+  </main>
+
+  <!-- MODAL BẢNG SỐ LIỆU & MẸO NHANH -->
+  <div id="cheatsheet-modal" class="modal-backdrop" style="display: none;">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3>📖 Bảng Số Liệu Cứng &amp; Mẹo Chốt Đáp Án</h3>
+        <button class="btn btn-outline btn-sm" id="btn-close-cheatsheet">✕ Đóng</button>
+      </div>
+      <div class="modal-tabs">
+        <button class="modal-tab active" data-tab="numbers">🔢 Số liệu &amp; Thời hạn</button>
+        <button class="modal-tab" data-tab="traps">⚠️ Bẫy phủ định (21 câu)</button>
+        <button class="modal-tab" data-tab="rules">🎯 Quy tắc Vòng 1-2-3</button>
+      </div>
+      <div class="modal-body" id="cheatsheet-body"></div>
+    </div>
+  </div>
+
+  <!-- MODAL SỔ TAY CÂU SAI & 50/50 -->
+  <div id="notebook-modal" class="modal-backdrop" style="display: none;">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3>📋 Bảng Lưu Câu Sai &amp; 50/50 (Chỉ xóa khi bạn bấm ➖)</h3>
+        <button class="btn btn-outline btn-sm" id="btn-close-notebook">✕ Đóng</button>
+      </div>
+      <div class="modal-tabs">
+        <button class="modal-tab active" data-nb="wrong">❌ Câu làm sai (<span id="nb-wrong-tab-cnt">0</span>)</button>
+        <button class="modal-tab" data-nb="flagged">⭐ Câu phân vân 50/50 (<span id="nb-flag-tab-cnt">0</span>)</button>
+      </div>
+      <div class="modal-body" id="notebook-body"></div>
+    </div>
+  </div>
+
+  <script>window.PRO_MODE = "pro6";</script>
+  <script src="data.js?v=20261216f"></script>
+  <script src="mock_exams.js?v=20261216f"></script>
+  <script src="pro6_exams.js?v=20261216f"></script>
+  <script src="study_insights.js?v=20261216f"></script>
+  <script src="pro.js?v=20261216f"></script>
+</body>
+</html>

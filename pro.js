@@ -4,6 +4,7 @@
   const STORAGE_KEY = "bds_exam_pro_state_v1";
   const IS_PRO2 = window.PRO_MODE === "pro2";
   const IS_PRO3 = window.PRO_MODE === "pro3";
+  const IS_PRO6 = window.PRO_MODE === "pro6";
   const IS_SMALL_PACK = IS_PRO2 || IS_PRO3;
 
   function loadProState() {
@@ -44,6 +45,7 @@
     pro3Round: 1,
     pro3LastWrongIds: new Set(),
     pro3FilteredMode: false,
+    pro6RevealMode: false,
   };
 
   function saveProState() {
@@ -125,7 +127,12 @@
   }
 
   function renderHomeLists() {
+    if (IS_PRO6) {
+      renderPro6Exams();
+      return;
+    }
     const csList = document.getElementById("cs-sections-list");
+    if (!csList) return;
     if (IS_SMALL_PACK) {
       const csItems = [];
       for (const sec of DATA.co_so.sections) {
@@ -217,6 +224,67 @@
     if (IS_SMALL_PACK) renderMockExamChunks();
   }
 
+  function renderPro6Exams() {
+    const exams = window.PRO6_EXAMS || {};
+    const buildExamCard = (examId, badgeNum) => {
+      const ex = exams[examId];
+      if (!ex || !ex.questionIds) return "";
+      const ids = ex.questionIds;
+      const total = ids.length;
+      const totalDone = ids.filter((id) => state.masteredIds.has(id)).length;
+      const pct = total ? Math.round((totalDone / total) * 100) : 0;
+
+      const batchBtns = [];
+      for (let i = 0; i < total; i += 25) {
+        const bIdx = Math.floor(i / 25);
+        const slice = ids.slice(i, i + 25);
+        const done = slice.filter((id) => state.masteredIds.has(id)).length;
+        const startNum = i + 1;
+        const endNum = i + slice.length;
+        const isDoneAll = done === slice.length && slice.length > 0;
+        batchBtns.push(`
+          <button class="pro6-batch-btn ${isDoneAll ? "is-done-all" : ""}" data-exam="${examId}" data-batch="${bIdx}"
+            onclick="startPro6Batch('${examId}', ${bIdx}, 25, 30)">
+            <strong>Đợt ${bIdx + 1} <span class="pro6-batch-time">• 30p</span></strong>
+            <span class="pro6-batch-range">Câu ${startNum}–${endNum} (${slice.length} câu)</span>
+            <small>Đã chắc: <b>${done}/${slice.length}</b></small>
+          </button>`);
+      }
+
+      return `
+        <div class="pro6-exam-card">
+          <div class="pro6-exam-head">
+            <div>
+              <span class="pro6-exam-num">Đề ${badgeNum}</span>
+              <strong>${escapeHtml(ex.shortName)}</strong>
+              <span class="pro6-exam-progress">Đã chắc <b>${totalDone}/${total}</b> (${pct}%)</span>
+            </div>
+            <button class="btn btn-mock btn-sm" onclick="startPro6Exam('${examId}')">
+              📝 Làm trọn đề (${total} câu • 120p)
+            </button>
+          </div>
+          <div class="pro6-batch-grid">${batchBtns.join("")}</div>
+        </div>`;
+    };
+
+    const csWrap = document.getElementById("pro6-cs-exams");
+    if (csWrap) {
+      csWrap.innerHTML =
+        buildExamCard("cs_de1", 1) +
+        buildExamCard("cs_de2", 2) +
+        buildExamCard("cs_de3", 3) +
+        buildExamCard("cs_de4", 4);
+    }
+    const cmWrap = document.getElementById("pro6-cm-exams");
+    if (cmWrap) {
+      cmWrap.innerHTML =
+        buildExamCard("cm_de1", 1) +
+        buildExamCard("cm_de2", 2) +
+        buildExamCard("cm_de3", 3) +
+        buildExamCard("cm_de4", 4);
+    }
+  }
+
   function renderMockExamChunks() {
     const mocks = window.MOCK_EXAMS || {};
     const buildGroup = (examId, shortName) => {
@@ -262,7 +330,12 @@
   }
 
   function initHome() {
-    if (IS_SMALL_PACK) {
+    if (IS_PRO6) {
+      const csMeta = document.getElementById("cs-total-meta");
+      const cmMeta = document.getElementById("cm-total-meta");
+      if (csMeta) csMeta.textContent = `${DATA.co_so.total} câu • 4 Đề (100+100+100+113 • 0 câu trùng)`;
+      if (cmMeta) cmMeta.textContent = `${DATA.chuyen_mon.total} câu • 4 Đề (100+100+100+98 • 0 câu trùng)`;
+    } else if (IS_SMALL_PACK) {
       let csPackCount = 0;
       for (const sec of DATA.co_so.sections) {
         csPackCount += Math.ceil(sec.questions.length / 25);
@@ -282,9 +355,12 @@
     const hnCnt = (INSIGHTS.hardNumbersIds || []).length;
     const trCnt = (INSIGHTS.trapIds || []).length;
     const tipCnt = Object.keys(INSIGHTS.tips || {}).length;
-    if (hnCnt) document.getElementById("lbl-hard-num").textContent = `Số liệu, Thời hạn, Thuế & Phạt (${hnCnt} câu)`;
-    if (trCnt) document.getElementById("lbl-traps").textContent = `Bẫy phủ định KHÔNG / TRỪ / SAI (${trCnt} câu)`;
-    if (tipCnt) document.getElementById("lbl-tips").textContent = `Câu có Mẹo chốt đáp án (${tipCnt} câu)`;
+    const elHn = document.getElementById("lbl-hard-num");
+    const elTr = document.getElementById("lbl-traps");
+    const elTip = document.getElementById("lbl-tips");
+    if (hnCnt && elHn) elHn.textContent = `Số liệu, Thời hạn, Thuế & Phạt (${hnCnt} câu)`;
+    if (trCnt && elTr) elTr.textContent = `Bẫy phủ định KHÔNG / TRỪ / SAI (${trCnt} câu)`;
+    if (tipCnt && elTip) elTip.textContent = `Câu có Mẹo chốt đáp án (${tipCnt} câu)`;
 
     updateDashboardUI();
   }
@@ -341,6 +417,27 @@
 
   function isPro3ShowRound() {
     return IS_PRO3 && state.pro3Round % 2 === 1;
+  }
+
+  function isRevealMode() {
+    return isPro3ShowRound() || (IS_PRO6 && state.pro6RevealMode);
+  }
+
+  function updatePro6LoopBar() {
+    if (!IS_PRO6) return;
+    const badge = document.getElementById("pro6-mode-badge");
+    const cnt = document.getElementById("pro6-round-count");
+    const btn = document.getElementById("btn-pro6-toggle-reveal");
+    if (badge) {
+      badge.textContent = state.pro6RevealMode ? "👁️ Đang Hiện đáp án (Đọc ghi nhớ)" : "✍️ Đang thi (Ẩn đáp án)";
+      badge.className = `pro3-round-pill ${state.pro6RevealMode ? "is-show" : "is-hide"}`;
+    }
+    if (cnt) cnt.textContent = `${state.questions.length} câu`;
+    if (btn) {
+      btn.textContent = state.pro6RevealMode
+        ? "✍️ Chuyển sang Ẩn đáp án (Thi lại)"
+        : "👁️ Chuyển sang Hiện đáp án (Đọc ghi nhớ)";
+    }
   }
 
   function getPro3RoundMeta(round) {
@@ -554,10 +651,32 @@
     document.getElementById("finish-banner").style.display = "none";
 
     const effectiveMinutes = durationMinutes > 0 ? durationMinutes : calcDefaultMinutes(finalQs.length);
+    if (IS_PRO6) {
+      state.pro6RevealMode = false;
+      updatePro6LoopBar();
+    }
     startTimer(effectiveMinutes);
     renderQuiz();
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
+
+  window.startPro6Exam = function (examId) {
+    const ex = (window.PRO6_EXAMS || {})[examId];
+    if (!ex) return;
+    const qs = (ex.questionIds || []).map(findQuestionById).filter(Boolean);
+    if (qs.length) launchQuiz(qs, ex.title, ex.durationMinutes || 120);
+  };
+
+  window.startPro6Batch = function (examId, batchIndex, batchSize = 25, durationMinutes = 30) {
+    const ex = (window.PRO6_EXAMS || {})[examId];
+    if (!ex) return;
+    const start = batchIndex * batchSize;
+    const sliceIds = (ex.questionIds || []).slice(start, start + batchSize);
+    const qs = sliceIds.map(findQuestionById).filter(Boolean);
+    if (!qs.length) return;
+    const title = `${ex.shortName} — Đợt ${batchIndex + 1} (Câu ${start + 1}–${start + qs.length} • ${durationMinutes} phút)`;
+    launchQuiz(qs, title, durationMinutes);
+  };
 
   window.startQuiz = function (partKey, mode) {
     const all = getAllQuestions(partKey);
@@ -665,7 +784,7 @@
   };
 
   window.selectAnswer = function (qId, optKey, idx) {
-    if (isPro3ShowRound()) return;
+    if (isRevealMode()) return;
     if (state.answers[qId]) return;
     const q = state.questions[idx];
     state.answers[qId] = optKey;
@@ -736,7 +855,7 @@
   }
 
   function buildQuestionCardHtml(q, idx, showNavButtons) {
-    const showMode = isPro3ShowRound();
+    const showMode = isRevealMode();
     const picked = state.answers[q.id];
     const dispItems = getDisplayLabels(q);
     const isFlagged = state.flaggedIds.has(q.id);
@@ -1048,7 +1167,7 @@
 
     const key = e.key.toUpperCase();
     const keyIdx = { "1": 0, "2": 1, "3": 2, "4": 3, A: 0, B: 1, C: 2, D: 3 }[key];
-    if (keyIdx !== undefined && !isPro3ShowRound()) {
+    if (keyIdx !== undefined && !isRevealMode()) {
       const q = state.questions[state.currentIndex];
       if (q && !state.answers[q.id]) {
         const order = state.optionOrderMap[q.id] || Object.keys(q.options);
@@ -1186,6 +1305,24 @@
     const btnFullReset = document.getElementById("btn-pro3-full-reset");
     if (btnFullReset) {
       btnFullReset.addEventListener("click", () => window.startPro3Round(state.pro3Round, true));
+    }
+  }
+
+  if (IS_PRO6) {
+    const btnToggle = document.getElementById("btn-pro6-toggle-reveal");
+    if (btnToggle) {
+      btnToggle.addEventListener("click", () => {
+        state.pro6RevealMode = !state.pro6RevealMode;
+        if (!state.pro6RevealMode) {
+          state.answers = {};
+          state.currentIndex = 0;
+          document.getElementById("finish-banner").style.display = "none";
+          const mins = state.durationMinutes > 0 ? state.durationMinutes : calcDefaultMinutes(state.questions.length);
+          startTimer(mins);
+        }
+        updatePro6LoopBar();
+        renderQuiz();
+      });
     }
   }
 
