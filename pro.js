@@ -46,8 +46,9 @@
     pro3LastWrongIds: new Set(),
     pro3FilteredMode: false,
     pro6RevealMode: false,
-    pro6Mode: "show", // "show" | "hide" | "show_focus" | "hide_focus"
+    pro6Mode: "show", // "show" | "hide" | "show_focus" | "hide_focus" | "show_correct" | "hide_correct"
     pro6SessionWrongIds: new Set(),
+    pro6CurrentBatch: null, // { examId, batchIndex, batchSize }
   };
 
   function saveProState() {
@@ -425,6 +426,77 @@
     return isPro3ShowRound() || (IS_PRO6 && state.pro6RevealMode);
   }
 
+  const PRO6_EXAM_ORDER = ["cm_de1", "cm_de2", "cm_de3", "cm_de4", "cs_de1", "cs_de2", "cs_de3", "cs_de4"];
+
+  function getNextPro6BatchInfo() {
+    if (!IS_PRO6 || !state.pro6CurrentBatch) return null;
+    const exams = window.PRO6_EXAMS || {};
+    const { examId, batchIndex, batchSize } = state.pro6CurrentBatch;
+    const curExam = exams[examId];
+    if (!curExam || !curExam.questionIds) return null;
+
+    const nextStart = (batchIndex + 1) * batchSize;
+    if (nextStart < curExam.questionIds.length) {
+      const count = Math.min(batchSize, curExam.questionIds.length - nextStart);
+      const endNum = nextStart + count;
+      return {
+        examId,
+        batchIndex: batchIndex + 1,
+        batchSize,
+        count,
+        label: `Đợt ${batchIndex + 2} (Câu ${nextStart + 1}–${endNum})`,
+        fullLabel: `${curExam.shortName} — Đợt ${batchIndex + 2} (Câu ${nextStart + 1}–${endNum})`,
+      };
+    }
+
+    const orderIdx = PRO6_EXAM_ORDER.indexOf(examId);
+    if (orderIdx !== -1 && orderIdx + 1 < PRO6_EXAM_ORDER.length) {
+      const nextExamId = PRO6_EXAM_ORDER[orderIdx + 1];
+      const nextExam = exams[nextExamId];
+      if (nextExam && nextExam.questionIds && nextExam.questionIds.length) {
+        const count = Math.min(batchSize, nextExam.questionIds.length);
+        return {
+          examId: nextExamId,
+          batchIndex: 0,
+          batchSize,
+          count,
+          label: `${nextExam.shortName} — Đợt 1 (Câu 1–${count})`,
+          fullLabel: `${nextExam.shortName} — Đợt 1 (Câu 1–${count})`,
+        };
+      }
+    }
+    return null;
+  }
+
+  function updatePro6NextBatchUI() {
+    if (!IS_PRO6) return;
+    const next = getNextPro6BatchInfo();
+    const box = document.getElementById("pro6-next-batch-box");
+    const btnBottom = document.getElementById("btn-pro6-next-batch");
+    const sub = document.getElementById("pro6-next-batch-sub");
+    const btnFinish = document.getElementById("btn-pro6-finish-next-batch");
+
+    if (!next) {
+      if (box) box.style.display = "none";
+      if (btnFinish) btnFinish.style.display = "none";
+      return;
+    }
+
+    if (box) box.style.display = "flex";
+    if (sub) sub.textContent = `Tiếp theo: ${next.fullLabel}`;
+    if (btnBottom) btnBottom.textContent = `⏭️ Làm tiếp ${next.count} câu kế tiếp (${next.label})`;
+    if (btnFinish) {
+      btnFinish.style.display = "inline-flex";
+      btnFinish.textContent = `⏭️ Làm tiếp ${next.count} câu kế tiếp (${next.label})`;
+    }
+  }
+
+  window.goNextPro6Batch = function () {
+    const next = getNextPro6BatchInfo();
+    if (!next) return;
+    window.startPro6Batch(next.examId, next.batchIndex, next.batchSize, 30);
+  };
+
   function getPro6FocusQuestions() {
     return state.baseQuestions.filter(
       (q) => state.pro6SessionWrongIds.has(q.id) || state.wrongIds.has(q.id) || state.flaggedIds.has(q.id)
@@ -515,6 +587,7 @@
     }
 
     updatePro6ModeBar();
+    updatePro6NextBatchUI();
     renderQuiz();
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
@@ -753,6 +826,7 @@
   window.startPro6Exam = function (examId) {
     const ex = (window.PRO6_EXAMS || {})[examId];
     if (!ex) return;
+    state.pro6CurrentBatch = null;
     const qs = (ex.questionIds || []).map(findQuestionById).filter(Boolean);
     if (qs.length) launchQuiz(qs, ex.title, ex.durationMinutes || 120);
   };
@@ -760,6 +834,7 @@
   window.startPro6Batch = function (examId, batchIndex, batchSize = 25, durationMinutes = 30) {
     const ex = (window.PRO6_EXAMS || {})[examId];
     if (!ex) return;
+    state.pro6CurrentBatch = { examId, batchIndex, batchSize };
     const start = batchIndex * batchSize;
     const sliceIds = (ex.questionIds || []).slice(start, start + batchSize);
     const qs = sliceIds.map(findQuestionById).filter(Boolean);
@@ -1110,6 +1185,7 @@
     if (btnRM) btnRM.style.display = sessionFocus > 0 ? "inline-flex" : "none";
 
     if (IS_PRO6) {
+      updatePro6NextBatchUI();
       const focusCnt = getPro6FocusQuestions().length;
       const correctCnt = getPro6CorrectQuestions().length;
       const bHF = document.getElementById("btn-pro6-finish-hide-focus");

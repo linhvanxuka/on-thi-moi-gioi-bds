@@ -718,3 +718,16 @@
   background: #fafafa;
   border-color: #e2e8f0;
 }
+
+.pro6-next-batch-box {
+  margin-top: 14px;
+  background: #eff6ff;
+  border: 1.5px solid #93c5fd;
+  border-radius: 12px;
+  padding: 14px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}

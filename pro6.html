@@ -4,8 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Ôn Thi BĐS Pro 6 — 4 Đề Phủ 100% Kho 811 Câu (Chia Đợt 25 Câu / 30 Phút)</title>
-  <link rel="stylesheet" href="styles.css?v=20261216h" />
-  <link rel="stylesheet" href="pro.css?v=20261216h" />
+  <link rel="stylesheet" href="styles.css?v=20261216i" />
+  <link rel="stylesheet" href="pro.css?v=20261216i" />
 </head>
 <body>
   <header class="topbar">
@@ -170,11 +170,23 @@
             <button class="pro6-mode-btn" id="btn-pro6-hide-correct-b" onclick="setPro6Mode('hide_correct')" disabled>✍️ Ẩn (Câu đúng)</button>
           </div>
 
+          <!-- NÚT CHUYỂN TIẾP 25 CÂU KẾ TIẾP -->
+          <div id="pro6-next-batch-box" class="pro6-next-batch-box" style="display: none;">
+            <div>
+              <strong id="pro6-next-batch-title">🚀 Xong đợt này rồi?</strong>
+              <p class="muted-text" id="pro6-next-batch-sub">Bấm nút bên cạnh để học tiếp 25 câu kế tiếp ngay lập tức.</p>
+            </div>
+            <button class="btn btn-primary" id="btn-pro6-next-batch" onclick="goNextPro6Batch()">⏭️ Sang 25 câu kế tiếp</button>
+          </div>
+
           <div id="finish-banner" class="finish-banner" style="display: none;">
             <h3>🎉 Bạn đã hoàn thành đợt ôn luyện!</h3>
             <p id="finish-summary-text"></p>
             <div class="finish-actions">
-              <button class="btn btn-primary" onclick="setPro6Mode('hide_focus')" id="btn-pro6-finish-hide-focus" style="display: none;">
+              <button class="btn btn-primary" onclick="goNextPro6Batch()" id="btn-pro6-finish-next-batch" style="display: none;">
+                ⏭️ Làm tiếp 25 câu kế tiếp
+              </button>
+              <button class="btn btn-warning" onclick="setPro6Mode('hide_focus')" id="btn-pro6-finish-hide-focus" style="display: none;">
                 ✍️ Ẩn (Sai + 50/50)
               </button>
               <button class="btn btn-secondary" onclick="setPro6Mode('show_focus')" id="btn-pro6-finish-show-focus" style="display: none;">
@@ -243,10 +255,10 @@
   </div>
 
   <script>window.PRO_MODE = "pro6";</script>
-  <script src="data.js?v=20261216h"></script>
-  <script src="mock_exams.js?v=20261216h"></script>
-  <script src="pro6_exams.js?v=20261216h"></script>
-  <script src="study_insights.js?v=20261216h"></script>
-  <script src="pro.js?v=20261216h"></script>
+  <script src="data.js?v=20261216i"></script>
+  <script src="mock_exams.js?v=20261216i"></script>
+  <script src="pro6_exams.js?v=20261216i"></script>
+  <script src="study_insights.js?v=20261216i"></script>
+  <script src="pro.js?v=20261216i"></script>
 </body>
 </html>
