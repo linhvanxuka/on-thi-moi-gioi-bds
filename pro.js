@@ -46,6 +46,8 @@
     pro3LastWrongIds: new Set(),
     pro3FilteredMode: false,
     pro6RevealMode: false,
+    pro6Mode: "show", // "show" | "hide" | "show_focus" | "hide_focus"
+    pro6SessionWrongIds: new Set(),
   };
 
   function saveProState() {
@@ -423,22 +425,85 @@
     return isPro3ShowRound() || (IS_PRO6 && state.pro6RevealMode);
   }
 
-  function updatePro6LoopBar() {
-    if (!IS_PRO6) return;
-    const badge = document.getElementById("pro6-mode-badge");
-    const cnt = document.getElementById("pro6-round-count");
-    const btn = document.getElementById("btn-pro6-toggle-reveal");
-    if (badge) {
-      badge.textContent = state.pro6RevealMode ? "👁️ Đang Hiện đáp án (Đọc ghi nhớ)" : "✍️ Đang thi (Ẩn đáp án)";
-      badge.className = `pro3-round-pill ${state.pro6RevealMode ? "is-show" : "is-hide"}`;
-    }
-    if (cnt) cnt.textContent = `${state.questions.length} câu`;
-    if (btn) {
-      btn.textContent = state.pro6RevealMode
-        ? "✍️ Chuyển sang Ẩn đáp án (Thi lại)"
-        : "👁️ Chuyển sang Hiện đáp án (Đọc ghi nhớ)";
-    }
+  function getPro6FocusQuestions() {
+    return state.baseQuestions.filter(
+      (q) => state.pro6SessionWrongIds.has(q.id) || state.wrongIds.has(q.id) || state.flaggedIds.has(q.id)
+    );
   }
+
+  function updatePro6ModeBar() {
+    if (!IS_PRO6) return;
+    const total = state.baseQuestions.length;
+    const focusCnt = getPro6FocusQuestions().length;
+    const m = state.pro6Mode;
+
+    const pairs = [
+      ["btn-pro6-show", "btn-pro6-show-b", `👁️ Hiện (${total})`, m === "show", false],
+      ["btn-pro6-hide", "btn-pro6-hide-b", `✍️ Ẩn (${total})`, m === "hide", false],
+      ["btn-pro6-show-focus", "btn-pro6-show-focus-b", `👁️ Hiện (Sai + 50/50) (${focusCnt})`, m === "show_focus", focusCnt === 0],
+      ["btn-pro6-hide-focus", "btn-pro6-hide-focus-b", `✍️ Ẩn (Sai + 50/50) (${focusCnt})`, m === "hide_focus", focusCnt === 0],
+    ];
+    for (const [id1, id2, label, isActive, isDis] of pairs) {
+      for (const id of [id1, id2]) {
+        const el = document.getElementById(id);
+        if (!el) continue;
+        el.textContent = label;
+        el.classList.toggle("active", isActive);
+        el.disabled = isDis;
+      }
+    }
+
+    const statsInline = document.getElementById("quiz-stats-inline");
+    if (statsInline) statsInline.style.display = state.pro6RevealMode ? "none" : "flex";
+  }
+
+  window.setPro6Mode = function (mode) {
+    if (!IS_PRO6) return;
+    const isFocus = mode === "show_focus" || mode === "hide_focus";
+    const isShow = mode === "show" || mode === "show_focus";
+
+    let targetQs = state.baseQuestions;
+    if (isFocus) {
+      targetQs = getPro6FocusQuestions();
+      if (targetQs.length === 0) {
+        alert("Hiện chưa có câu Sai hay câu 50/50 nào trong đợt này!");
+        return;
+      }
+    }
+
+    const shuffleQs = document.getElementById("opt-shuffle-questions").checked;
+    const shuffleOpts = document.getElementById("opt-shuffle-options").checked;
+    const finalQs = shuffleQs ? shuffleArray(targetQs) : [...targetQs];
+
+    state.pro6Mode = mode;
+    state.pro6RevealMode = isShow;
+    state.questions = finalQs;
+    state.answers = {};
+    state.optionOrderMap = {};
+    for (const q of finalQs) {
+      const keys = Object.keys(q.options);
+      state.optionOrderMap[q.id] = shuffleOpts ? shuffleArray(keys) : keys;
+    }
+    state.currentIndex = 0;
+
+    document.getElementById("finish-banner").style.display = "none";
+
+    if (isShow) {
+      stopTimer();
+      const pill = document.getElementById("timer-pill");
+      if (pill) pill.style.display = "none";
+    } else {
+      const mins =
+        !isFocus && state.baseDurationMinutes > 0
+          ? state.baseDurationMinutes
+          : calcDefaultMinutes(finalQs.length);
+      startTimer(mins);
+    }
+
+    updatePro6ModeBar();
+    renderQuiz();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
 
   function getPro3RoundMeta(round) {
     const isShow = round % 2 === 1;
@@ -628,6 +693,21 @@
       return;
     }
 
+    if (IS_PRO6) {
+      state.baseQuestions = [...questions];
+      state.baseTitle = title;
+      state.baseDurationMinutes = durationMinutes;
+      state.quizTitle = title;
+      state.pro6SessionWrongIds = new Set();
+
+      document.getElementById("home-screen").style.display = "none";
+      document.getElementById("quiz-screen").style.display = "block";
+      document.getElementById("topbar-actions").style.display = "flex";
+      document.getElementById("quiz-title").textContent = title;
+      window.setPro6Mode("show");
+      return;
+    }
+
     const shuffleQs = document.getElementById("opt-shuffle-questions").checked;
     const shuffleOpts = document.getElementById("opt-shuffle-options").checked;
 
@@ -651,10 +731,6 @@
     document.getElementById("finish-banner").style.display = "none";
 
     const effectiveMinutes = durationMinutes > 0 ? durationMinutes : calcDefaultMinutes(finalQs.length);
-    if (IS_PRO6) {
-      state.pro6RevealMode = false;
-      updatePro6LoopBar();
-    }
     startTimer(effectiveMinutes);
     renderQuiz();
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -763,6 +839,11 @@
       window.startPro3Round(1, true);
       return;
     }
+    if (IS_PRO6) {
+      if (!confirm("Bạn muốn làm lại toàn bộ đợt này từ đầu?")) return;
+      window.setPro6Mode(state.pro6Mode === "hide" || state.pro6Mode === "hide_focus" ? "hide" : "show");
+      return;
+    }
     if (!confirm("Bạn muốn làm lại toàn bộ đề này từ đầu?")) return;
     launchQuiz(state.questions, state.quizTitle, state.durationMinutes);
   };
@@ -781,6 +862,7 @@
     if (state.viewMode === "focus") renderFocus();
     else renderSingleCard(idx);
     updateLiveRetryBar();
+    if (IS_PRO6) updatePro6ModeBar();
   };
 
   window.selectAnswer = function (qId, optKey, idx) {
@@ -798,9 +880,11 @@
         state.wrongIds.add(qId);
         state.masteredIds.delete(qId);
         if (IS_PRO3) state.pro3LastWrongIds.add(qId);
+        if (IS_PRO6) state.pro6SessionWrongIds.add(qId);
       }
       saveProState();
     }
+    if (IS_PRO6) updatePro6ModeBar();
 
     if (state.viewMode === "focus") {
       renderFocus();
@@ -864,9 +948,15 @@
     const optionsHtml = dispItems
       .map((item) => {
         const classes = ["option-btn"];
+        let hideWrongText = false;
         if (showMode) {
           classes.push("pro3-reveal-opt");
-          if (q.answer && item.origKey === q.answer) classes.push("opt-correct");
+          if (q.answer && item.origKey === q.answer) {
+            classes.push("opt-correct");
+          } else if (IS_PRO6) {
+            classes.push("pro6-blank-opt");
+            hideWrongText = true;
+          }
         } else if (picked) {
           if (q.answer) {
             if (item.origKey === q.answer) classes.push("opt-correct");
@@ -879,7 +969,7 @@
           <button class="${classes.join(" ")}" ${showMode || picked ? "disabled" : ""}
             ${showMode ? "" : `onclick="selectAnswer('${q.id}', '${item.origKey}', ${idx})"`}>
             <span class="option-letter">${item.dispLetter}</span>
-            <span class="opt-text">${escapeHtml(item.text)}</span>
+            ${hideWrongText ? "" : `<span class="opt-text">${escapeHtml(item.text)}</span>`}
           </button>`;
       })
       .join("");
@@ -998,9 +1088,26 @@
     document.getElementById("finish-summary-text").textContent =
       `Bạn đạt ${correct}/${state.questions.length} điểm (${pct}%). Số câu sai: ${wrong}.`;
     document.getElementById("finish-banner").style.display = "block";
-    document.getElementById("btn-retry-wrong-session").style.display = wrong > 0 ? "inline-flex" : "none";
-    document.getElementById("btn-retry-flagged-session").style.display = sessionFlagged > 0 ? "inline-flex" : "none";
-    document.getElementById("btn-retry-focus-session").style.display = sessionFocus > 0 ? "inline-flex" : "none";
+    const btnRW = document.getElementById("btn-retry-wrong-session");
+    const btnRF = document.getElementById("btn-retry-flagged-session");
+    const btnRM = document.getElementById("btn-retry-focus-session");
+    if (btnRW) btnRW.style.display = wrong > 0 ? "inline-flex" : "none";
+    if (btnRF) btnRF.style.display = sessionFlagged > 0 ? "inline-flex" : "none";
+    if (btnRM) btnRM.style.display = sessionFocus > 0 ? "inline-flex" : "none";
+
+    if (IS_PRO6) {
+      const focusCnt = getPro6FocusQuestions().length;
+      const bHF = document.getElementById("btn-pro6-finish-hide-focus");
+      const bSF = document.getElementById("btn-pro6-finish-show-focus");
+      if (bHF) {
+        bHF.style.display = focusCnt > 0 ? "inline-flex" : "none";
+        bHF.textContent = `✍️ Ẩn (Sai + 50/50) (${focusCnt})`;
+      }
+      if (bSF) {
+        bSF.style.display = focusCnt > 0 ? "inline-flex" : "none";
+        bSF.textContent = `👁️ Hiện (Sai + 50/50) (${focusCnt})`;
+      }
+    }
 
     if (IS_PRO3) {
       syncPro3WrongFromCurrentRound();
@@ -1154,10 +1261,13 @@
 
   document.getElementById("btn-back-home").addEventListener("click", goHome);
   document.getElementById("btn-reset-quiz").addEventListener("click", window.resetCurrentQuiz);
-  document.getElementById("btn-retry-wrong-session").addEventListener("click", () => {
-    const wrongQs = state.questions.filter((q) => state.answers[q.id] && q.answer && state.answers[q.id] !== q.answer);
-    if (wrongQs.length) launchQuiz(wrongQs, `Làm lại các câu sai (${wrongQs.length} câu)`);
-  });
+  const elRetryWrongSession = document.getElementById("btn-retry-wrong-session");
+  if (elRetryWrongSession) {
+    elRetryWrongSession.addEventListener("click", () => {
+      const wrongQs = state.questions.filter((q) => state.answers[q.id] && q.answer && state.answers[q.id] !== q.answer);
+      if (wrongQs.length) launchQuiz(wrongQs, `Làm lại các câu sai (${wrongQs.length} câu)`);
+    });
+  }
 
   document.addEventListener("keydown", (e) => {
     if (document.getElementById("quiz-screen").style.display === "none") return;
@@ -1255,38 +1365,53 @@
     btn.addEventListener("click", () => renderNotebookModal(btn.dataset.nb));
   });
 
-  document.getElementById("btn-live-retry-wrong").addEventListener("click", () => {
-    const qs = state.questions.filter((q) => state.answers[q.id] && q.answer && state.answers[q.id] !== q.answer);
-    if (qs.length) launchQuiz(qs, `Làm lại các câu sai (${qs.length} câu)`);
-  });
+  const elLiveW = document.getElementById("btn-live-retry-wrong");
+  if (elLiveW) {
+    elLiveW.addEventListener("click", () => {
+      const qs = state.questions.filter((q) => state.answers[q.id] && q.answer && state.answers[q.id] !== q.answer);
+      if (qs.length) launchQuiz(qs, `Làm lại các câu sai (${qs.length} câu)`);
+    });
+  }
 
-  document.getElementById("btn-live-retry-flagged").addEventListener("click", () => {
-    const qs = state.questions.filter((q) => state.flaggedIds.has(q.id));
-    if (qs.length) launchQuiz(qs, `Làm lại các câu 50/50 (${qs.length} câu)`);
-  });
+  const elLiveF = document.getElementById("btn-live-retry-flagged");
+  if (elLiveF) {
+    elLiveF.addEventListener("click", () => {
+      const qs = state.questions.filter((q) => state.flaggedIds.has(q.id));
+      if (qs.length) launchQuiz(qs, `Làm lại các câu 50/50 (${qs.length} câu)`);
+    });
+  }
 
-  document.getElementById("btn-live-retry-focus").addEventListener("click", () => {
-    const set = new Set([
-      ...state.questions.filter((q) => state.answers[q.id] && q.answer && state.answers[q.id] !== q.answer).map((q) => q.id),
-      ...state.questions.filter((q) => state.flaggedIds.has(q.id)).map((q) => q.id),
-    ]);
-    const qs = state.questions.filter((q) => set.has(q.id));
-    if (qs.length) launchQuiz(qs, `Làm lại Sai + 50/50 (${qs.length} câu)`);
-  });
+  const elLiveM = document.getElementById("btn-live-retry-focus");
+  if (elLiveM) {
+    elLiveM.addEventListener("click", () => {
+      const set = new Set([
+        ...state.questions.filter((q) => state.answers[q.id] && q.answer && state.answers[q.id] !== q.answer).map((q) => q.id),
+        ...state.questions.filter((q) => state.flaggedIds.has(q.id)).map((q) => q.id),
+      ]);
+      const qs = state.questions.filter((q) => set.has(q.id));
+      if (qs.length) launchQuiz(qs, `Làm lại Sai + 50/50 (${qs.length} câu)`);
+    });
+  }
 
-  document.getElementById("btn-retry-flagged-session").addEventListener("click", () => {
-    const qs = state.questions.filter((q) => state.flaggedIds.has(q.id));
-    if (qs.length) launchQuiz(qs, `Ôn lại các câu 50/50 (${qs.length} câu)`);
-  });
+  const elRetryFlaggedSession = document.getElementById("btn-retry-flagged-session");
+  if (elRetryFlaggedSession) {
+    elRetryFlaggedSession.addEventListener("click", () => {
+      const qs = state.questions.filter((q) => state.flaggedIds.has(q.id));
+      if (qs.length) launchQuiz(qs, `Ôn lại các câu 50/50 (${qs.length} câu)`);
+    });
+  }
 
-  document.getElementById("btn-retry-focus-session").addEventListener("click", () => {
-    const set = new Set([
-      ...state.questions.filter((q) => state.answers[q.id] && q.answer && state.answers[q.id] !== q.answer).map((q) => q.id),
-      ...state.questions.filter((q) => state.flaggedIds.has(q.id)).map((q) => q.id),
-    ]);
-    const qs = state.questions.filter((q) => set.has(q.id));
-    if (qs.length) launchQuiz(qs, `Ôn lại Sai + 50/50 (${qs.length} câu)`);
-  });
+  const elRetryFocusSession = document.getElementById("btn-retry-focus-session");
+  if (elRetryFocusSession) {
+    elRetryFocusSession.addEventListener("click", () => {
+      const set = new Set([
+        ...state.questions.filter((q) => state.answers[q.id] && q.answer && state.answers[q.id] !== q.answer).map((q) => q.id),
+        ...state.questions.filter((q) => state.flaggedIds.has(q.id)).map((q) => q.id),
+      ]);
+      const qs = state.questions.filter((q) => set.has(q.id));
+      if (qs.length) launchQuiz(qs, `Ôn lại Sai + 50/50 (${qs.length} câu)`);
+    });
+  }
 
   document.getElementById("opt-shuffle-options").addEventListener("change", (e) => {
     const lbl = document.getElementById("lbl-shuffle-mode");
@@ -1305,24 +1430,6 @@
     const btnFullReset = document.getElementById("btn-pro3-full-reset");
     if (btnFullReset) {
       btnFullReset.addEventListener("click", () => window.startPro3Round(state.pro3Round, true));
-    }
-  }
-
-  if (IS_PRO6) {
-    const btnToggle = document.getElementById("btn-pro6-toggle-reveal");
-    if (btnToggle) {
-      btnToggle.addEventListener("click", () => {
-        state.pro6RevealMode = !state.pro6RevealMode;
-        if (!state.pro6RevealMode) {
-          state.answers = {};
-          state.currentIndex = 0;
-          document.getElementById("finish-banner").style.display = "none";
-          const mins = state.durationMinutes > 0 ? state.durationMinutes : calcDefaultMinutes(state.questions.length);
-          startTimer(mins);
-        }
-        updatePro6LoopBar();
-        renderQuiz();
-      });
     }
   }
 
