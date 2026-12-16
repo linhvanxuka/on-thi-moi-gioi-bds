@@ -431,10 +431,15 @@
     );
   }
 
+  function getPro6CorrectQuestions() {
+    return state.baseQuestions.filter((q) => state.masteredIds.has(q.id));
+  }
+
   function updatePro6ModeBar() {
     if (!IS_PRO6) return;
     const total = state.baseQuestions.length;
     const focusCnt = getPro6FocusQuestions().length;
+    const correctCnt = getPro6CorrectQuestions().length;
     const m = state.pro6Mode;
 
     const pairs = [
@@ -442,6 +447,8 @@
       ["btn-pro6-hide", "btn-pro6-hide-b", `✍️ Ẩn (${total})`, m === "hide", false],
       ["btn-pro6-show-focus", "btn-pro6-show-focus-b", `👁️ Hiện (Sai + 50/50) (${focusCnt})`, m === "show_focus", focusCnt === 0],
       ["btn-pro6-hide-focus", "btn-pro6-hide-focus-b", `✍️ Ẩn (Sai + 50/50) (${focusCnt})`, m === "hide_focus", focusCnt === 0],
+      ["btn-pro6-show-correct", "btn-pro6-show-correct-b", `👁️ Hiện (Câu đúng) (${correctCnt})`, m === "show_correct", correctCnt === 0],
+      ["btn-pro6-hide-correct", "btn-pro6-hide-correct-b", `✍️ Ẩn (Câu đúng) (${correctCnt})`, m === "hide_correct", correctCnt === 0],
     ];
     for (const [id1, id2, label, isActive, isDis] of pairs) {
       for (const id of [id1, id2]) {
@@ -460,13 +467,20 @@
   window.setPro6Mode = function (mode) {
     if (!IS_PRO6) return;
     const isFocus = mode === "show_focus" || mode === "hide_focus";
-    const isShow = mode === "show" || mode === "show_focus";
+    const isCorrect = mode === "show_correct" || mode === "hide_correct";
+    const isShow = mode === "show" || mode === "show_focus" || mode === "show_correct";
 
     let targetQs = state.baseQuestions;
     if (isFocus) {
       targetQs = getPro6FocusQuestions();
       if (targetQs.length === 0) {
         alert("Hiện chưa có câu Sai hay câu 50/50 nào trong đợt này!");
+        return;
+      }
+    } else if (isCorrect) {
+      targetQs = getPro6CorrectQuestions();
+      if (targetQs.length === 0) {
+        alert("Hiện chưa có câu Đúng nào trong đợt này!");
         return;
       }
     }
@@ -494,7 +508,7 @@
       if (pill) pill.style.display = "none";
     } else {
       const mins =
-        !isFocus && state.baseDurationMinutes > 0
+        !isFocus && !isCorrect && state.baseDurationMinutes > 0
           ? state.baseDurationMinutes
           : calcDefaultMinutes(finalQs.length);
       startTimer(mins);
@@ -1097,8 +1111,11 @@
 
     if (IS_PRO6) {
       const focusCnt = getPro6FocusQuestions().length;
+      const correctCnt = getPro6CorrectQuestions().length;
       const bHF = document.getElementById("btn-pro6-finish-hide-focus");
       const bSF = document.getElementById("btn-pro6-finish-show-focus");
+      const bSC = document.getElementById("btn-pro6-finish-show-correct");
+      const bHC = document.getElementById("btn-pro6-finish-hide-correct");
       if (bHF) {
         bHF.style.display = focusCnt > 0 ? "inline-flex" : "none";
         bHF.textContent = `✍️ Ẩn (Sai + 50/50) (${focusCnt})`;
@@ -1106,6 +1123,14 @@
       if (bSF) {
         bSF.style.display = focusCnt > 0 ? "inline-flex" : "none";
         bSF.textContent = `👁️ Hiện (Sai + 50/50) (${focusCnt})`;
+      }
+      if (bSC) {
+        bSC.style.display = correctCnt > 0 ? "inline-flex" : "none";
+        bSC.textContent = `👁️ Hiện (Câu đúng) (${correctCnt})`;
+      }
+      if (bHC) {
+        bHC.style.display = correctCnt > 0 ? "inline-flex" : "none";
+        bHC.textContent = `✍️ Ẩn (Câu đúng) (${correctCnt})`;
       }
     }
 

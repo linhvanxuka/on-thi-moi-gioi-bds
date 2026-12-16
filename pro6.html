@@ -4,8 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Ôn Thi BĐS Pro 6 — 4 Đề Phủ 100% Kho 811 Câu (Chia Đợt 25 Câu / 30 Phút)</title>
-  <link rel="stylesheet" href="styles.css?v=20261216g" />
-  <link rel="stylesheet" href="pro.css?v=20261216g" />
+  <link rel="stylesheet" href="styles.css?v=20261216h" />
+  <link rel="stylesheet" href="pro.css?v=20261216h" />
 </head>
 <body>
   <header class="topbar">
@@ -145,12 +145,14 @@
         </div>
       </div>
 
-      <!-- THANH 4 NÚT CHỌN CÁCH HỌC PRO 6 -->
+      <!-- THANH 6 NÚT CHỌN CÁCH HỌC PRO 6 -->
       <div id="pro6-mode-bar" class="pro6-mode-bar">
         <button class="pro6-mode-btn active" id="btn-pro6-show" onclick="setPro6Mode('show')">👁️ Hiện</button>
-        <button class="pro6-mode-btn" id="btn-pro6-hide" onclick="setPro6Mode('hide')">✍️ Ẩn</button>
         <button class="pro6-mode-btn" id="btn-pro6-show-focus" onclick="setPro6Mode('show_focus')" disabled>👁️ Hiện (Sai + 50/50)</button>
+        <button class="pro6-mode-btn" id="btn-pro6-show-correct" onclick="setPro6Mode('show_correct')" disabled>👁️ Hiện (Câu đúng)</button>
+        <button class="pro6-mode-btn" id="btn-pro6-hide" onclick="setPro6Mode('hide')">✍️ Ẩn</button>
         <button class="pro6-mode-btn" id="btn-pro6-hide-focus" onclick="setPro6Mode('hide_focus')" disabled>✍️ Ẩn (Sai + 50/50)</button>
+        <button class="pro6-mode-btn" id="btn-pro6-hide-correct" onclick="setPro6Mode('hide_correct')" disabled>✍️ Ẩn (Câu đúng)</button>
       </div>
 
       <div class="quiz-layout">
@@ -158,12 +160,14 @@
           <div id="focus-container"></div>
           <div id="list-container" style="display: none;"></div>
 
-          <!-- THANH 4 NÚT LẶP LẠI Ở DƯỚI BÀI ĐỂ BẤM NHANH -->
+          <!-- THANH 6 NÚT LẶP LẠI Ở DƯỚI BÀI ĐỂ BẤM NHANH -->
           <div id="pro6-mode-bar-bottom" class="pro6-mode-bar pro6-mode-bar-bottom">
             <button class="pro6-mode-btn active" id="btn-pro6-show-b" onclick="setPro6Mode('show')">👁️ Hiện</button>
-            <button class="pro6-mode-btn" id="btn-pro6-hide-b" onclick="setPro6Mode('hide')">✍️ Ẩn</button>
             <button class="pro6-mode-btn" id="btn-pro6-show-focus-b" onclick="setPro6Mode('show_focus')" disabled>👁️ Hiện (Sai + 50/50)</button>
+            <button class="pro6-mode-btn" id="btn-pro6-show-correct-b" onclick="setPro6Mode('show_correct')" disabled>👁️ Hiện (Câu đúng)</button>
+            <button class="pro6-mode-btn" id="btn-pro6-hide-b" onclick="setPro6Mode('hide')">✍️ Ẩn</button>
             <button class="pro6-mode-btn" id="btn-pro6-hide-focus-b" onclick="setPro6Mode('hide_focus')" disabled>✍️ Ẩn (Sai + 50/50)</button>
+            <button class="pro6-mode-btn" id="btn-pro6-hide-correct-b" onclick="setPro6Mode('hide_correct')" disabled>✍️ Ẩn (Câu đúng)</button>
           </div>
 
           <div id="finish-banner" class="finish-banner" style="display: none;">
@@ -175,6 +179,12 @@
               </button>
               <button class="btn btn-secondary" onclick="setPro6Mode('show_focus')" id="btn-pro6-finish-show-focus" style="display: none;">
                 👁️ Hiện (Sai + 50/50)
+              </button>
+              <button class="btn btn-secondary" onclick="setPro6Mode('show_correct')" id="btn-pro6-finish-show-correct" style="display: none;">
+                👁️ Hiện (Câu đúng)
+              </button>
+              <button class="btn btn-secondary" onclick="setPro6Mode('hide_correct')" id="btn-pro6-finish-hide-correct" style="display: none;">
+                ✍️ Ẩn (Câu đúng)
               </button>
               <button class="btn btn-secondary" onclick="setPro6Mode('show')">👁️ Xem lại Hiện (Đủ đợt)</button>
               <button class="btn btn-outline" onclick="setPro6Mode('hide')">✍️ Thi lại Ẩn (Đủ đợt)</button>
@@ -233,10 +243,10 @@
   </div>
 
   <script>window.PRO_MODE = "pro6";</script>
-  <script src="data.js?v=20261216g"></script>
-  <script src="mock_exams.js?v=20261216g"></script>
-  <script src="pro6_exams.js?v=20261216g"></script>
-  <script src="study_insights.js?v=20261216g"></script>
-  <script src="pro.js?v=20261216g"></script>
+  <script src="data.js?v=20261216h"></script>
+  <script src="mock_exams.js?v=20261216h"></script>
+  <script src="pro6_exams.js?v=20261216h"></script>
+  <script src="study_insights.js?v=20261216h"></script>
+  <script src="pro.js?v=20261216h"></script>
 </body>
 </html>
