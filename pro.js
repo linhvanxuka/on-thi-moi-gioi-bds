@@ -240,29 +240,41 @@
   const PRO8_CS_PACK_SIZE = 40;
 
   function buildPro8CsPacks() {
+    const allCs = getAllQuestions("co_so");
     const packs = [];
-    for (const sec of DATA.co_so.sections) {
-      const shortTitle = sec.title.replace(/^PHẦN\s+[IVXLCDM]+\.\s*/i, "");
-      if (sec.questions.length <= PRO8_CS_PACK_SIZE) {
-        packs.push({
-          idx: packs.length,
-          sectionIndex: sec.index,
-          label: `Phần ${sec.index}: ${shortTitle}`,
-          questions: sec.questions,
-        });
-      } else {
-        let sub = 0;
-        for (let i = 0; i < sec.questions.length; i += PRO8_CS_PACK_SIZE) {
-          sub++;
-          const slice = sec.questions.slice(i, i + PRO8_CS_PACK_SIZE);
-          packs.push({
-            idx: packs.length,
-            sectionIndex: sec.index,
-            label: `Phần ${sec.index}.${sub}: ${shortTitle}`,
-            questions: slice,
+    for (let i = 0; i < allCs.length; i += PRO8_CS_PACK_SIZE) {
+      const slice = allCs.slice(i, i + PRO8_CS_PACK_SIZE);
+      const parts = [];
+      for (const q of slice) {
+        const cleanTitle = q.sectionTitle
+          .replace(/^PHẦN\s+[IVXLCDM]+\.\s*/i, "")
+          .replace(/^CÂU HỎI\s+/i, "")
+          .trim();
+        const prev = parts[parts.length - 1];
+        if (!prev || prev.sectionIndex !== q.sectionIndex) {
+          parts.push({
+            sectionIndex: q.sectionIndex,
+            shortTitle: cleanTitle,
+            startNum: q.num,
+            endNum: q.num,
           });
+        } else {
+          prev.endNum = q.num;
         }
       }
+      const partsSummary = parts
+        .map((pt) => `Phần ${pt.sectionIndex}. ${pt.shortTitle} (câu ${pt.startNum}–${pt.endNum})`)
+        .join(" + ");
+      const packNo = packs.length + 1;
+      const gStart = i + 1;
+      const gEnd = i + slice.length;
+      packs.push({
+        idx: packs.length,
+        packNo,
+        label: `Gói ${packNo} (Câu ${gStart}–${gEnd})`,
+        partsSummary,
+        questions: slice,
+      });
     }
     return packs;
   }
@@ -341,6 +353,7 @@
                   <span class="pro8-pack-title">${escapeHtml(p.label)}</span>
                   <span class="pro8-pack-count">${p.questions.length} câu</span>
                 </div>
+                <div class="pro8-pack-parts">📚 Gồm: ${escapeHtml(p.partsSummary)}</div>
                 <span class="pro8-pack-meta">${done}/${p.questions.length} chắc • 45p (25p mở + 15p đóng + 5p sửa lỗi)</span>
               </button>`;
           })
@@ -719,7 +732,7 @@
     state.pro8Stage2WrongIds = new Set();
     state.pro8Stage2HasAttempted = false;
     state.baseQuestions = [...pack.questions];
-    state.baseTitle = `${pack.label} (${pack.questions.length} câu • 45 phút)`;
+    state.baseTitle = `${pack.label} — ${pack.partsSummary} • 45 phút`;
     state.baseDurationMinutes = 45;
     state.quizTitle = state.baseTitle;
     state.pro6SessionWrongIds = new Set();

@@ -828,6 +828,13 @@
   font-weight: 600;
 }
 
+.pro8-pack-parts {
+  font-size: 0.83rem;
+  color: #1e293b;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
 .pro8-legacy-details {
   margin-top: 14px;
   border: 1px dashed #cbd5e1;
