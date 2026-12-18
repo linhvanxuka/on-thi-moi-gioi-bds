@@ -5,6 +5,8 @@
   const IS_PRO2 = window.PRO_MODE === "pro2";
   const IS_PRO3 = window.PRO_MODE === "pro3";
   const IS_PRO6 = window.PRO_MODE === "pro6";
+  const IS_PRO8 = window.PRO_MODE === "pro8";
+  const IS_PRO6_LIKE = IS_PRO6 || IS_PRO8;
   const IS_SMALL_PACK = IS_PRO2 || IS_PRO3;
 
   function loadProState() {
@@ -50,6 +52,13 @@
     pro6Mode: "show", // "show" | "hide" | "show_focus" | "hide_focus" | "show_correct" | "hide_correct"
     pro6SessionWrongIds: new Set(),
     pro6CurrentBatch: null, // { examId, batchIndex, batchSize }
+    // Pro 8 Co so 40q / 45m (25+15+5) state
+    pro8CsFlowActive: false,
+    pro8Stage: 1, // 1 = 25p mo, 2 = 15p dong, 3 = 5p sua loi
+    pro8CurrentPackIdx: -1,
+    pro8Stage2WrongIds: new Set(),
+    pro8Stage2HasAttempted: false,
+    timerLabelPrefix: "",
   };
 
   function saveProState() {
@@ -131,7 +140,7 @@
   }
 
   function renderHomeLists() {
-    if (IS_PRO6) {
+    if (IS_PRO6_LIKE) {
       renderPro6Exams();
       return;
     }
@@ -228,6 +237,36 @@
     if (IS_SMALL_PACK) renderMockExamChunks();
   }
 
+  const PRO8_CS_PACK_SIZE = 40;
+
+  function buildPro8CsPacks() {
+    const packs = [];
+    for (const sec of DATA.co_so.sections) {
+      const shortTitle = sec.title.replace(/^PHẦN\s+[IVXLCDM]+\.\s*/i, "");
+      if (sec.questions.length <= PRO8_CS_PACK_SIZE) {
+        packs.push({
+          idx: packs.length,
+          sectionIndex: sec.index,
+          label: `Phần ${sec.index}: ${shortTitle}`,
+          questions: sec.questions,
+        });
+      } else {
+        let sub = 0;
+        for (let i = 0; i < sec.questions.length; i += PRO8_CS_PACK_SIZE) {
+          sub++;
+          const slice = sec.questions.slice(i, i + PRO8_CS_PACK_SIZE);
+          packs.push({
+            idx: packs.length,
+            sectionIndex: sec.index,
+            label: `Phần ${sec.index}.${sub}: ${shortTitle}`,
+            questions: slice,
+          });
+        }
+      }
+    }
+    return packs;
+  }
+
   function renderPro6Exams() {
     const exams = window.PRO6_EXAMS || {};
     const buildExamCard = (examId, badgeNum) => {
@@ -287,6 +326,29 @@
         buildExamCard("cm_de3", 3) +
         buildExamCard("cm_de4", 4);
     }
+
+    if (IS_PRO8) {
+      const packsWrap = document.getElementById("pro8-cs-packs");
+      if (packsWrap) {
+        const packs = buildPro8CsPacks();
+        packsWrap.innerHTML = packs
+          .map((p) => {
+            const done = p.questions.filter((q) => state.masteredIds.has(q.id)).length;
+            const isDoneAll = done === p.questions.length && p.questions.length > 0;
+            return `
+              <button class="pro8-pack-btn ${isDoneAll ? "is-done-all" : ""}" data-pack="${p.idx}" onclick="startPro8CsPack(${p.idx})">
+                <div class="pro8-pack-top">
+                  <span class="pro8-pack-title">${escapeHtml(p.label)}</span>
+                  <span class="pro8-pack-count">${p.questions.length} câu</span>
+                </div>
+                <span class="pro8-pack-meta">${done}/${p.questions.length} chắc • 45p (25p mở + 15p đóng + 5p sửa lỗi)</span>
+              </button>`;
+          })
+          .join("");
+        const csMeta = document.getElementById("cs-total-meta");
+        if (csMeta) csMeta.textContent = `${DATA.co_so.total} câu • ${packs.length} gói (≤ 40 CÂU/GÓI • 45p)`;
+      }
+    }
   }
 
   function renderMockExamChunks() {
@@ -334,7 +396,13 @@
   }
 
   function initHome() {
-    if (IS_PRO6) {
+    if (IS_PRO8) {
+      const csMeta = document.getElementById("cs-total-meta");
+      const cmMeta = document.getElementById("cm-total-meta");
+      const packs = buildPro8CsPacks();
+      if (csMeta) csMeta.textContent = `${DATA.co_so.total} câu • ${packs.length} gói (≤ 40 CÂU/GÓI • 45p)`;
+      if (cmMeta) cmMeta.textContent = `${DATA.chuyen_mon.total} câu • 4 Đề (100+100+100+98 • 0 câu trùng)`;
+    } else if (IS_PRO6) {
       const csMeta = document.getElementById("cs-total-meta");
       const cmMeta = document.getElementById("cm-total-meta");
       if (csMeta) csMeta.textContent = `${DATA.co_so.total} câu • 4 Đề (100+100+100+113 • 0 câu trùng)`;
@@ -382,8 +450,9 @@
     return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
   }
 
-  function startTimer(minutes) {
+  function startTimer(minutes, prefix = "") {
     stopTimer();
+    state.timerLabelPrefix = prefix || "";
     const pill = document.getElementById("timer-pill");
     const valEl = document.getElementById("timer-value");
     if (!minutes || minutes <= 0) {
@@ -397,19 +466,27 @@
     state.isExpired = false;
     pill.style.display = "inline-flex";
     pill.classList.remove("timer-warn", "timer-expired");
-    valEl.textContent = formatTime(state.remainingSeconds);
+    const renderVal = () => {
+      const t = formatTime(state.remainingSeconds);
+      valEl.textContent = state.timerLabelPrefix ? `${state.timerLabelPrefix} • ${t}` : t;
+    };
+    renderVal();
 
     state.timerId = setInterval(() => {
       state.remainingSeconds--;
       if (state.remainingSeconds <= 0) {
         state.remainingSeconds = 0;
         state.isExpired = true;
-        valEl.textContent = "00:00";
+        renderVal();
         pill.classList.add("timer-expired");
         stopTimer();
-        alert("⏰ Hết giờ làm bài! Bạn vẫn có thể xem lại đáp án đã chọn.");
+        if (IS_PRO8 && state.pro8CsFlowActive) {
+          handlePro8StageTimerExpired();
+        } else {
+          alert("⏰ Hết giờ làm bài! Bạn vẫn có thể xem lại đáp án đã chọn.");
+        }
       } else {
-        valEl.textContent = formatTime(state.remainingSeconds);
+        renderVal();
         if (state.remainingSeconds <= 300) pill.classList.add("timer-warn");
       }
     }, 1000);
@@ -424,7 +501,7 @@
   }
 
   function isRevealMode() {
-    return isPro3ShowRound() || (IS_PRO6 && state.pro6RevealMode);
+    return isPro3ShowRound() || (IS_PRO6_LIKE && state.pro6RevealMode);
   }
 
   function isQuestionRevealed(qId) {
@@ -441,9 +518,238 @@
   };
 
   const PRO6_EXAM_ORDER = ["cm_de1", "cm_de2", "cm_de3", "cm_de4", "cs_de1", "cs_de2", "cs_de3", "cs_de4"];
+  const PRO8_CM_ORDER = ["cm_de1", "cm_de2", "cm_de3", "cm_de4"];
+
+  function showPro8Alert(html, isBreak = false) {
+    const el = document.getElementById("pro8-stage-alert");
+    if (!el) return;
+    el.innerHTML = html;
+    el.classList.toggle("is-break", Boolean(isBreak));
+    el.style.display = "flex";
+  }
+
+  function hidePro8Alert() {
+    const el = document.getElementById("pro8-stage-alert");
+    if (el) el.style.display = "none";
+  }
+
+  function updatePro8StageUI() {
+    if (!IS_PRO8) return;
+    const bar = document.getElementById("pro8-stage-bar");
+    const nextBox = document.getElementById("pro8-stage-next-box");
+    const finishStageBtn = document.getElementById("btn-pro8-finish-stage-next");
+    const breakEl = document.getElementById("pro8-break-reminder");
+
+    if (!state.pro8CsFlowActive) {
+      if (bar) bar.style.display = "none";
+      if (nextBox) nextBox.style.display = "none";
+      if (finishStageBtn) finishStageBtn.style.display = "none";
+      if (breakEl) breakEl.style.display = "none";
+      hidePro8Alert();
+      return;
+    }
+
+    if (bar) bar.style.display = "block";
+    if (nextBox) nextBox.style.display = "flex";
+
+    const st = state.pro8Stage;
+    const stageMeta = {
+      1: {
+        badge: "Giai đoạn 1/3",
+        title: "Lần 1 — Đọc ghi nhớ (Dạng mở • 25 phút)",
+        actionLabel: "▶ Sang Lần 2: Làm bài chốt (15p)",
+        nextTitle: "👀 Đã đọc ghi nhớ xong Lần 1 (Dạng mở)?",
+        nextSub: "Chuyển sang Lần 2 — Làm bài chốt (Dạng đóng • đếm ngược 15 phút).",
+      },
+      2: {
+        badge: "Giai đoạn 2/3",
+        title: "Lần 2 — Làm bài chốt (Dạng đóng • 15 phút)",
+        actionLabel: "🔧 Nộp & Sang Sửa lỗi nóng (5p)",
+        nextTitle: "✍️ Xong Lần 2 — Làm bài chốt?",
+        nextSub: "Chuyển sang Giai đoạn 3 — Sửa lỗi nóng các câu vừa làm sai (5 phút).",
+      },
+      3: {
+        badge: "Giai đoạn 3/3",
+        title: "Sửa lỗi nóng (Xem lại câu vừa sai • 5 phút)",
+        actionLabel: "✅ Hoàn thành gói 45p (Nhắc nghỉ 15p)",
+        nextTitle: "🔧 Đã rà xong lỗi nóng (5 phút)?",
+        nextSub: "Bấm hoàn thành gói 45 phút và nghỉ giải lao 15 phút trước khi sang gói tiếp theo.",
+      },
+    }[st];
+
+    const badgeEl = document.getElementById("pro8-stage-badge");
+    const titleEl = document.getElementById("pro8-stage-title");
+    const actionEl = document.getElementById("btn-pro8-stage-action");
+    const nextTitleEl = document.getElementById("pro8-stage-next-title");
+    const nextSubEl = document.getElementById("pro8-stage-next-sub");
+    const nextBtnEl = document.getElementById("btn-pro8-stage-next");
+
+    if (badgeEl) badgeEl.textContent = stageMeta.badge;
+    if (titleEl) titleEl.textContent = stageMeta.title;
+    if (actionEl) actionEl.textContent = stageMeta.actionLabel;
+    if (nextTitleEl) nextTitleEl.textContent = stageMeta.nextTitle;
+    if (nextSubEl) nextSubEl.textContent = stageMeta.nextSub;
+    if (nextBtnEl) nextBtnEl.textContent = stageMeta.actionLabel;
+
+    for (const num of [1, 2, 3]) {
+      const chip = document.getElementById(`pro8-chip-${num}`);
+      if (!chip) continue;
+      chip.classList.toggle("active", num === st);
+      chip.classList.toggle("is-done", num < st);
+    }
+
+    if (finishStageBtn) {
+      if (st === 2) {
+        finishStageBtn.style.display = "inline-flex";
+        finishStageBtn.textContent = "🔧 Sang Giai đoạn 3: Sửa lỗi nóng (5p)";
+      } else if (st === 3) {
+        finishStageBtn.style.display = "inline-flex";
+        finishStageBtn.textContent = "✅ Hoàn thành gói 45p";
+      } else {
+        finishStageBtn.style.display = "none";
+      }
+    }
+  }
+
+  function handlePro8StageTimerExpired() {
+    if (state.pro8Stage === 1) {
+      showPro8Alert(
+        `<span>⏰ <strong>Hết 25 phút Đọc ghi nhớ (Lần 1)!</strong> Hãy chuyển sang Lần 2 — Làm bài chốt (15 phút).</span>
+         <button class="btn btn-primary btn-sm" onclick="startPro8Stage(2)">▶ Sang Lần 2 (15p)</button>`,
+        false
+      );
+      return;
+    }
+    if (state.pro8Stage === 2) {
+      renderQuiz();
+      showPro8Alert(
+        `<span>⏰ <strong>Hết 15 phút Làm bài chốt (Lần 2)!</strong> Bấm để sang Giai đoạn 3 — Sửa lỗi nóng (5 phút).</span>
+         <button class="btn btn-primary btn-sm" onclick="startPro8Stage(3)">🔧 Sang Sửa lỗi nóng (5p)</button>`,
+        false
+      );
+      checkFinish(true);
+      return;
+    }
+    if (state.pro8Stage === 3) {
+      window.completePro8Package();
+    }
+  }
+
+  window.completePro8Package = function () {
+    stopTimer();
+    const breakEl = document.getElementById("pro8-break-reminder");
+    if (breakEl) breakEl.style.display = "block";
+    const finishStageBtn = document.getElementById("btn-pro8-finish-stage-next");
+    if (finishStageBtn) finishStageBtn.style.display = "none";
+    const stageNextBox = document.getElementById("pro8-stage-next-box");
+    if (stageNextBox) stageNextBox.style.display = "none";
+    showPro8Alert(
+      `<span>☕ <strong>Hoàn thành gói 45 phút (25p mở + 15p đóng + 5p sửa lỗi)!</strong> Hãy nghỉ giải lao <strong>15 phút</strong> trước khi học gói tiếp theo.</span>
+       <button class="btn btn-primary btn-sm" onclick="goNextPro6Batch()">⏭️ Sang gói kế tiếp</button>`,
+      true
+    );
+    const banner = document.getElementById("finish-banner");
+    const titleEl = document.getElementById("finish-banner-title");
+    const sumEl = document.getElementById("finish-summary-text");
+    if (titleEl) titleEl.textContent = "☕ Hoàn thành gói 45 phút — Nghỉ giải lao 15 phút!";
+    if (sumEl) {
+      const wrongCnt = state.pro8Stage2WrongIds.size;
+      sumEl.textContent =
+        wrongCnt > 0
+          ? `Bạn đã hoàn thành 3 giai đoạn (25p mở + 15p đóng + 5p sửa ${wrongCnt} câu lỗi nóng). Nghỉ giải lao 15 phút nhé!`
+          : `Bạn đã hoàn thành trọn vẹn 3 giai đoạn của gói 45 phút! Nghỉ giải lao 15 phút nhé!`;
+    }
+    updatePro6NextBatchUI();
+    if (banner) banner.style.display = "block";
+  };
+
+  window.startPro8Stage = function (stageNum) {
+    if (!IS_PRO8 || !state.pro8CsFlowActive) return;
+    hidePro8Alert();
+    const breakEl = document.getElementById("pro8-break-reminder");
+    if (breakEl) breakEl.style.display = "none";
+
+    state.pro8Stage = stageNum;
+    if (stageNum === 1) {
+      window.setPro6Mode("show", { pro8Minutes: 25, pro8Prefix: "Mở" });
+    } else if (stageNum === 2) {
+      state.pro8Stage2WrongIds = new Set();
+      state.pro8Stage2HasAttempted = true;
+      window.setPro6Mode("hide", { pro8Minutes: 15, pro8Prefix: "Đóng" });
+    } else if (stageNum === 3) {
+      const hotQs = state.baseQuestions.filter(
+        (q) => state.pro8Stage2WrongIds.has(q.id) || state.flaggedIds.has(q.id)
+      );
+      if (hotQs.length > 0) {
+        window.setPro6Mode("show_focus", {
+          pro8Minutes: 5,
+          pro8Prefix: "Sửa lỗi",
+          pro8CustomQs: hotQs,
+        });
+        showPro8Alert(
+          `<span>🔧 <strong>Giai đoạn 3 — Sửa lỗi nóng (5 phút):</strong> Đang lọc <strong>${hotQs.length} câu</strong> vừa làm sai / đánh dấu 50-50 để bạn chốt lại ngay!</span>`,
+          false
+        );
+      } else {
+        window.setPro6Mode("show", { pro8Minutes: 5, pro8Prefix: "Sửa lỗi" });
+        showPro8Alert(
+          `<span>🎉 <strong>Tuyệt vời!</strong> Không có câu sai ở Lần 2 — dùng <strong>5 phút</strong> này rà nhanh lại toàn gói rồi bấm Hoàn thành (nghỉ giải lao 15 phút)!</span>
+           <button class="btn btn-primary btn-sm" onclick="completePro8Package()">✅ Hoàn thành ngay</button>`,
+          true
+        );
+      }
+    }
+    updatePro8StageUI();
+  };
+
+  window.advancePro8Stage = function () {
+    if (!IS_PRO8 || !state.pro8CsFlowActive) return;
+    if (state.pro8Stage === 1) window.startPro8Stage(2);
+    else if (state.pro8Stage === 2) window.startPro8Stage(3);
+    else window.completePro8Package();
+  };
+
+  window.startPro8CsPack = function (packIdx) {
+    const packs = buildPro8CsPacks();
+    const pack = packs[packIdx];
+    if (!pack) return;
+    state.pro6CurrentBatch = null;
+    state.pro8CsFlowActive = true;
+    state.pro8CurrentPackIdx = packIdx;
+    state.pro8Stage2WrongIds = new Set();
+    state.pro8Stage2HasAttempted = false;
+    state.baseQuestions = [...pack.questions];
+    state.baseTitle = `${pack.label} (${pack.questions.length} câu • 45 phút)`;
+    state.baseDurationMinutes = 45;
+    state.quizTitle = state.baseTitle;
+    state.pro6SessionWrongIds = new Set();
+
+    document.getElementById("home-screen").style.display = "none";
+    document.getElementById("quiz-screen").style.display = "block";
+    document.getElementById("topbar-actions").style.display = "flex";
+    document.getElementById("quiz-title").textContent = state.baseTitle;
+    window.startPro8Stage(1);
+  };
 
   function getNextPro6BatchInfo() {
-    if (!IS_PRO6 || !state.pro6CurrentBatch) return null;
+    if (!IS_PRO6_LIKE) return null;
+    if (IS_PRO8 && state.pro8CsFlowActive) {
+      const packs = buildPro8CsPacks();
+      const nextIdx = state.pro8CurrentPackIdx + 1;
+      if (nextIdx >= 0 && nextIdx < packs.length) {
+        const nextPack = packs[nextIdx];
+        return {
+          isPro8CsPack: true,
+          packIdx: nextIdx,
+          count: nextPack.questions.length,
+          label: `${nextPack.label} (${nextPack.questions.length} câu)`,
+          fullLabel: `${nextPack.label} (${nextPack.questions.length} câu • 45 phút)`,
+        };
+      }
+      return null;
+    }
+
+    if (!state.pro6CurrentBatch) return null;
     const exams = window.PRO6_EXAMS || {};
     const { examId, batchIndex, batchSize } = state.pro6CurrentBatch;
     const curExam = exams[examId];
@@ -463,9 +769,10 @@
       };
     }
 
-    const orderIdx = PRO6_EXAM_ORDER.indexOf(examId);
-    if (orderIdx !== -1 && orderIdx + 1 < PRO6_EXAM_ORDER.length) {
-      const nextExamId = PRO6_EXAM_ORDER[orderIdx + 1];
+    const orderList = IS_PRO8 ? PRO8_CM_ORDER : PRO6_EXAM_ORDER;
+    const orderIdx = orderList.indexOf(examId);
+    if (orderIdx !== -1 && orderIdx + 1 < orderList.length) {
+      const nextExamId = orderList[orderIdx + 1];
       const nextExam = exams[nextExamId];
       if (nextExam && nextExam.questionIds && nextExam.questionIds.length) {
         const count = Math.min(batchSize, nextExam.questionIds.length);
@@ -479,41 +786,64 @@
         };
       }
     }
+    if (IS_PRO8 && examId === "cm_de4") {
+      const packs = buildPro8CsPacks();
+      if (packs.length > 0) {
+        return {
+          isPro8CsPack: true,
+          packIdx: 0,
+          count: packs[0].questions.length,
+          label: `${packs[0].label} (${packs[0].questions.length} câu)`,
+          fullLabel: `Chuyển sang Cơ sở: ${packs[0].label} (${packs[0].questions.length} câu • 45 phút)`,
+        };
+      }
+    }
     return null;
   }
 
   function updatePro6NextBatchUI() {
-    if (!IS_PRO6) return;
+    if (!IS_PRO6_LIKE) return;
     const next = getNextPro6BatchInfo();
     const box = document.getElementById("pro6-next-batch-box");
     const btnBottom = document.getElementById("btn-pro6-next-batch");
     const sub = document.getElementById("pro6-next-batch-sub");
     const btnFinish = document.getElementById("btn-pro6-finish-next-batch");
 
-    if (!next) {
+    if (!next || (IS_PRO8 && state.pro8CsFlowActive && state.pro8Stage < 3 && document.getElementById("finish-banner").style.display === "none")) {
       if (box) box.style.display = "none";
-      if (btnFinish) btnFinish.style.display = "none";
+      if (btnFinish) btnFinish.style.display = next && IS_PRO8 && state.pro8CsFlowActive && state.pro8Stage === 3 ? "inline-flex" : "none";
       return;
     }
 
     if (box) box.style.display = "flex";
     if (sub) sub.textContent = `Tiếp theo: ${next.fullLabel}`;
-    if (btnBottom) btnBottom.textContent = `⏭️ Làm tiếp ${next.count} câu kế tiếp (${next.label})`;
+    const btnText = next.isPro8CsPack
+      ? `⏭️ Sang gói kế tiếp (${next.label})`
+      : `⏭️ Làm tiếp ${next.count} câu kế tiếp (${next.label})`;
+    if (btnBottom) btnBottom.textContent = btnText;
     if (btnFinish) {
       btnFinish.style.display = "inline-flex";
-      btnFinish.textContent = `⏭️ Làm tiếp ${next.count} câu kế tiếp (${next.label})`;
+      btnFinish.textContent = btnText;
     }
   }
 
   window.goNextPro6Batch = function () {
     const next = getNextPro6BatchInfo();
     if (!next) return;
+    if (next.isPro8CsPack) {
+      window.startPro8CsPack(next.packIdx);
+      return;
+    }
     window.startPro6Batch(next.examId, next.batchIndex, next.batchSize, 30);
   };
 
   function getPro6FocusQuestions() {
     return state.baseQuestions.filter(
-      (q) => state.pro6SessionWrongIds.has(q.id) || state.wrongIds.has(q.id) || state.flaggedIds.has(q.id)
+      (q) =>
+        state.pro8Stage2WrongIds.has(q.id) ||
+        state.pro6SessionWrongIds.has(q.id) ||
+        state.wrongIds.has(q.id) ||
+        state.flaggedIds.has(q.id)
     );
   }
 
@@ -522,7 +852,7 @@
   }
 
   function updatePro6ModeBar() {
-    if (!IS_PRO6) return;
+    if (!IS_PRO6_LIKE) return;
     const total = state.baseQuestions.length;
     const focusCnt = getPro6FocusQuestions().length;
     const correctCnt = getPro6CorrectQuestions().length;
@@ -550,14 +880,16 @@
     if (statsInline) statsInline.style.display = state.pro6RevealMode ? "none" : "flex";
   }
 
-  window.setPro6Mode = function (mode) {
-    if (!IS_PRO6) return;
+  window.setPro6Mode = function (mode, opts = {}) {
+    if (!IS_PRO6_LIKE) return;
     const isFocus = mode === "show_focus" || mode === "hide_focus";
     const isCorrect = mode === "show_correct" || mode === "hide_correct";
     const isShow = mode === "show" || mode === "show_focus" || mode === "show_correct";
 
     let targetQs = state.baseQuestions;
-    if (isFocus) {
+    if (opts.pro8CustomQs) {
+      targetQs = opts.pro8CustomQs;
+    } else if (isFocus) {
       targetQs = getPro6FocusQuestions();
       if (targetQs.length === 0) {
         alert("Hiện chưa có câu Sai hay câu 50/50 nào trong đợt này!");
@@ -589,7 +921,11 @@
 
     document.getElementById("finish-banner").style.display = "none";
 
-    if (isShow) {
+    if (IS_PRO8 && state.pro8CsFlowActive) {
+      if (opts.pro8Minutes) {
+        startTimer(opts.pro8Minutes, opts.pro8Prefix || "");
+      }
+    } else if (isShow) {
       stopTimer();
       const pill = document.getElementById("timer-pill");
       if (pill) pill.style.display = "none";
@@ -598,11 +934,12 @@
         !isFocus && !isCorrect && state.baseDurationMinutes > 0
           ? state.baseDurationMinutes
           : calcDefaultMinutes(finalQs.length);
-      startTimer(mins);
+      startTimer(mins, "");
     }
 
     updatePro6ModeBar();
     updatePro6NextBatchUI();
+    updatePro8StageUI();
     renderQuiz();
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
@@ -796,17 +1133,21 @@
       return;
     }
 
-    if (IS_PRO6) {
+    if (IS_PRO6_LIKE) {
+      state.pro8CsFlowActive = false;
       state.baseQuestions = [...questions];
       state.baseTitle = title;
       state.baseDurationMinutes = durationMinutes;
       state.quizTitle = title;
       state.pro6SessionWrongIds = new Set();
+      state.pro8Stage2WrongIds = new Set();
+      state.pro8Stage2HasAttempted = false;
 
       document.getElementById("home-screen").style.display = "none";
       document.getElementById("quiz-screen").style.display = "block";
       document.getElementById("topbar-actions").style.display = "flex";
       document.getElementById("quiz-title").textContent = title;
+      updatePro8StageUI();
       window.setPro6Mode("show");
       return;
     }
@@ -932,6 +1273,8 @@
 
   window.goHome = function () {
     stopTimer();
+    state.pro8CsFlowActive = false;
+    updatePro8StageUI();
     document.getElementById("quiz-screen").style.display = "none";
     document.getElementById("home-screen").style.display = "block";
     document.getElementById("topbar-actions").style.display = "none";
@@ -945,7 +1288,12 @@
       window.startPro3Round(1, true);
       return;
     }
-    if (IS_PRO6) {
+    if (IS_PRO8 && state.pro8CsFlowActive) {
+      if (!confirm("Bạn muốn làm lại gói 45 phút này từ Giai đoạn 1 (25p mở)?")) return;
+      window.startPro8CsPack(state.pro8CurrentPackIdx);
+      return;
+    }
+    if (IS_PRO6_LIKE) {
       if (!confirm("Bạn muốn làm lại toàn bộ đợt này từ đầu?")) return;
       window.setPro6Mode(state.pro6Mode === "hide" || state.pro6Mode === "hide_focus" ? "hide" : "show");
       return;
@@ -968,10 +1316,11 @@
     if (state.viewMode === "focus") renderFocus();
     else renderSingleCard(idx);
     updateLiveRetryBar();
-    if (IS_PRO6) updatePro6ModeBar();
+    if (IS_PRO6_LIKE) updatePro6ModeBar();
   };
 
   window.selectAnswer = function (qId, optKey, idx) {
+    if (state.isExpired) return;
     if (isQuestionRevealed(qId)) return;
     if (state.answers[qId]) return;
     const q = state.questions[idx];
@@ -981,16 +1330,22 @@
       if (optKey === q.answer) {
         state.masteredIds.add(qId);
         if (IS_PRO3) state.pro3LastWrongIds.delete(qId);
+        if (IS_PRO8 && state.pro8CsFlowActive && state.pro8Stage === 2) {
+          state.pro8Stage2WrongIds.delete(qId);
+        }
         // Không tự động xóa khỏi wrongIds; chỉ xóa khi người dùng tự bấm ➖ Xóa trong Bảng Sai & 50/50
       } else {
         state.wrongIds.add(qId);
         state.masteredIds.delete(qId);
         if (IS_PRO3) state.pro3LastWrongIds.add(qId);
-        if (IS_PRO6) state.pro6SessionWrongIds.add(qId);
+        if (IS_PRO6_LIKE) state.pro6SessionWrongIds.add(qId);
+        if (IS_PRO8 && state.pro8CsFlowActive && state.pro8Stage === 2) {
+          state.pro8Stage2WrongIds.add(qId);
+        }
       }
       saveProState();
     }
-    if (IS_PRO6) updatePro6ModeBar();
+    if (IS_PRO6_LIKE) updatePro6ModeBar();
 
     if (state.viewMode === "focus") {
       renderFocus();
@@ -1059,7 +1414,7 @@
           classes.push("pro3-reveal-opt");
           if (q.answer && item.origKey === q.answer) {
             classes.push("opt-correct");
-          } else if (IS_PRO6) {
+          } else if (IS_PRO6_LIKE) {
             classes.push("pro6-blank-opt");
             hideWrongText = true;
           }
@@ -1072,8 +1427,8 @@
           }
         }
         return `
-          <button class="${classes.join(" ")}" ${showMode || picked ? "disabled" : ""}
-            ${showMode ? "" : `onclick="selectAnswer('${q.id}', '${item.origKey}', ${idx})"`}>
+          <button class="${classes.join(" ")}" ${showMode || picked || state.isExpired ? "disabled" : ""}
+            ${showMode || state.isExpired ? "" : `onclick="selectAnswer('${q.id}', '${item.origKey}', ${idx})"`}>
             <span class="option-letter">${item.dispLetter}</span>
             ${hideWrongText ? "" : `<span class="opt-text">${escapeHtml(item.text)}</span>`}
           </button>`;
@@ -1179,15 +1534,15 @@
     btnM.disabled = focusSet.size === 0;
   }
 
-  function checkFinish() {
-    if (Object.keys(state.answers).length < state.questions.length) return;
+  function checkFinish(forceShow = false) {
+    if (!forceShow && Object.keys(state.answers).length < state.questions.length) return;
     stopTimer();
     let correct = 0;
     let wrong = 0;
     for (const q of state.questions) {
       const p = state.answers[q.id];
       if (q.answer && p === q.answer) correct++;
-      else if (q.answer) wrong++;
+      else if (q.answer && p) wrong++;
     }
     const pct = state.questions.length ? Math.round((correct / state.questions.length) * 100) : 0;
     const sessionFlagged = state.questions.filter((q) => state.flaggedIds.has(q.id)).length;
@@ -1196,6 +1551,13 @@
       ...state.questions.filter((q) => state.flaggedIds.has(q.id)).map((q) => q.id),
     ]).size;
 
+    const titleEl = document.getElementById("finish-banner-title");
+    if (titleEl && !IS_PRO3) {
+      titleEl.textContent =
+        forceShow && state.isExpired
+          ? "⏰ Hết giờ Lần 2 (15 phút) — Sẵn sàng Sửa lỗi nóng!"
+          : "🎉 Bạn đã hoàn thành đợt ôn luyện!";
+    }
     document.getElementById("finish-summary-text").textContent =
       `Bạn đạt ${correct}/${state.questions.length} điểm (${pct}%). Số câu sai: ${wrong}.`;
     document.getElementById("finish-banner").style.display = "block";
@@ -1206,8 +1568,9 @@
     if (btnRF) btnRF.style.display = sessionFlagged > 0 ? "inline-flex" : "none";
     if (btnRM) btnRM.style.display = sessionFocus > 0 ? "inline-flex" : "none";
 
-    if (IS_PRO6) {
+    if (IS_PRO6_LIKE) {
       updatePro6NextBatchUI();
+      updatePro8StageUI();
       const focusCnt = getPro6FocusQuestions().length;
       const correctCnt = getPro6CorrectQuestions().length;
       const bHF = document.getElementById("btn-pro6-finish-hide-focus");
