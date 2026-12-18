@@ -763,9 +763,33 @@
   flex-wrap: wrap;
 }
 
-/* PRO 8 */
+/* PRO 8 & PRO 9 */
 .pro8-badge {
   background: linear-gradient(135deg, #4f46e5, #0ea5e9);
+}
+
+.pro9-badge {
+  background: linear-gradient(135deg, #e11d48, #f59e0b);
+}
+
+.pro8-pack-btn.pro9-pack-fast {
+  border-color: #fda4af;
+  background: #fff1f2;
+}
+
+.pro8-pack-btn.pro9-pack-fast:hover {
+  border-color: #e11d48;
+  background: #ffe4e6;
+}
+
+.pro8-pack-btn.pro9-pack-fast.is-done-all {
+  background: #f0fdf4;
+  border-color: #86efac;
+}
+
+.pro9-pack-count-fast {
+  background: #ffe4e6;
+  color: #be123c;
 }
 
 .pro8-packs-list {

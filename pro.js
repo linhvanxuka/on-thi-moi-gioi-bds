@@ -6,7 +6,9 @@
   const IS_PRO3 = window.PRO_MODE === "pro3";
   const IS_PRO6 = window.PRO_MODE === "pro6";
   const IS_PRO8 = window.PRO_MODE === "pro8";
-  const IS_PRO6_LIKE = IS_PRO6 || IS_PRO8;
+  const IS_PRO9 = window.PRO_MODE === "pro9";
+  const IS_PRO8_LIKE = IS_PRO8 || IS_PRO9;
+  const IS_PRO6_LIKE = IS_PRO6 || IS_PRO8_LIKE;
   const IS_SMALL_PACK = IS_PRO2 || IS_PRO3;
 
   function loadProState() {
@@ -52,10 +54,11 @@
     pro6Mode: "show", // "show" | "hide" | "show_focus" | "hide_focus" | "show_correct" | "hide_correct"
     pro6SessionWrongIds: new Set(),
     pro6CurrentBatch: null, // { examId, batchIndex, batchSize }
-    // Pro 8 Co so 40q / 45m (25+15+5) state
+    // Pro 8 / Pro 9 Co so flow state
     pro8CsFlowActive: false,
-    pro8Stage: 1, // 1 = 25p mo, 2 = 15p dong, 3 = 5p sua loi
+    pro8Stage: 1, // 1 = mo, 2 = dong, 3 = sua loi
     pro8CurrentPackIdx: -1,
+    pro8StageCfg: { s1: 25, s2: 15, s3: 5, total: 45, breakMins: 15, isFast: false },
     pro8Stage2WrongIds: new Set(),
     pro8Stage2HasAttempted: false,
     timerLabelPrefix: "",
@@ -238,12 +241,24 @@
   }
 
   const PRO8_CS_PACK_SIZE = 40;
+  const PRO9_FAST_START_INDEX = 160; // Giữ nguyên Gói 1-4 (160 câu đầu), từ câu 161 chia 60 câu/gói
+  const PRO9_FAST_PACK_SIZE = 60;
+
+  function getActivePro8StageCfg() {
+    return state.pro8StageCfg || { s1: 25, s2: 15, s3: 5, total: 45, breakMins: 15, isFast: false };
+  }
 
   function buildPro8CsPacks() {
     const allCs = getAllQuestions("co_so");
     const packs = [];
-    for (let i = 0; i < allCs.length; i += PRO8_CS_PACK_SIZE) {
-      const slice = allCs.slice(i, i + PRO8_CS_PACK_SIZE);
+    let i = 0;
+    while (i < allCs.length) {
+      const isFast = IS_PRO9 && i >= PRO9_FAST_START_INDEX;
+      const packSize = isFast ? PRO9_FAST_PACK_SIZE : PRO8_CS_PACK_SIZE;
+      const stageCfg = isFast
+        ? { s1: 30, s2: 15, s3: 5, total: 50, breakMins: 10, isFast: true }
+        : { s1: 25, s2: 15, s3: 5, total: 45, breakMins: 15, isFast: false };
+      const slice = allCs.slice(i, i + packSize);
       const parts = [];
       for (const q of slice) {
         const cleanTitle = q.sectionTitle
@@ -274,7 +289,9 @@
         label: `Gói ${packNo} (Câu ${gStart}–${gEnd})`,
         partsSummary,
         questions: slice,
+        stageCfg,
       });
+      i += slice.length;
     }
     return packs;
   }
@@ -339,7 +356,7 @@
         buildExamCard("cm_de4", 4);
     }
 
-    if (IS_PRO8) {
+    if (IS_PRO8_LIKE) {
       const packsWrap = document.getElementById("pro8-cs-packs");
       if (packsWrap) {
         const packs = buildPro8CsPacks();
@@ -347,19 +364,28 @@
           .map((p) => {
             const done = p.questions.filter((q) => state.masteredIds.has(q.id)).length;
             const isDoneAll = done === p.questions.length && p.questions.length > 0;
+            const cfg = p.stageCfg;
+            const fastClass = cfg.isFast ? "pro9-pack-fast" : "";
+            const countBadge = cfg.isFast
+              ? `<span class="pro8-pack-count pro9-pack-count-fast">⚡ Tăng tốc • ${p.questions.length} câu</span>`
+              : `<span class="pro8-pack-count">${p.questions.length} câu</span>`;
             return `
-              <button class="pro8-pack-btn ${isDoneAll ? "is-done-all" : ""}" data-pack="${p.idx}" onclick="startPro8CsPack(${p.idx})">
+              <button class="pro8-pack-btn ${fastClass} ${isDoneAll ? "is-done-all" : ""}" data-pack="${p.idx}" onclick="startPro8CsPack(${p.idx})">
                 <div class="pro8-pack-top">
                   <span class="pro8-pack-title">${escapeHtml(p.label)}</span>
-                  <span class="pro8-pack-count">${p.questions.length} câu</span>
+                  ${countBadge}
                 </div>
                 <div class="pro8-pack-parts">📚 Gồm: ${escapeHtml(p.partsSummary)}</div>
-                <span class="pro8-pack-meta">${done}/${p.questions.length} chắc • 45p (25p mở + 15p đóng + 5p sửa lỗi)</span>
+                <span class="pro8-pack-meta">${done}/${p.questions.length} chắc • ${cfg.total}p (${cfg.s1}p mở + ${cfg.s2}p đóng + ${cfg.s3}p sửa lỗi)</span>
               </button>`;
           })
           .join("");
         const csMeta = document.getElementById("cs-total-meta");
-        if (csMeta) csMeta.textContent = `${DATA.co_so.total} câu • ${packs.length} gói (≤ 40 CÂU/GÓI • 45p)`;
+        if (csMeta) {
+          csMeta.textContent = IS_PRO9
+            ? `${DATA.co_so.total} câu • ${packs.length} gói (Gói 1–4: 40c/45p • Gói 5+: 60c/50p)`
+            : `${DATA.co_so.total} câu • ${packs.length} gói (≤ 40 CÂU/GÓI • 45p)`;
+        }
       }
     }
   }
@@ -409,11 +435,15 @@
   }
 
   function initHome() {
-    if (IS_PRO8) {
+    if (IS_PRO8_LIKE) {
       const csMeta = document.getElementById("cs-total-meta");
       const cmMeta = document.getElementById("cm-total-meta");
       const packs = buildPro8CsPacks();
-      if (csMeta) csMeta.textContent = `${DATA.co_so.total} câu • ${packs.length} gói (≤ 40 CÂU/GÓI • 45p)`;
+      if (csMeta) {
+        csMeta.textContent = IS_PRO9
+          ? `${DATA.co_so.total} câu • ${packs.length} gói (Gói 1–4: 40c/45p • Gói 5+: 60c/50p)`
+          : `${DATA.co_so.total} câu • ${packs.length} gói (≤ 40 CÂU/GÓI • 45p)`;
+      }
       if (cmMeta) cmMeta.textContent = `${DATA.chuyen_mon.total} câu • 4 Đề (100+100+100+98 • 0 câu trùng)`;
     } else if (IS_PRO6) {
       const csMeta = document.getElementById("cs-total-meta");
@@ -493,7 +523,7 @@
         renderVal();
         pill.classList.add("timer-expired");
         stopTimer();
-        if (IS_PRO8 && state.pro8CsFlowActive) {
+        if (IS_PRO8_LIKE && state.pro8CsFlowActive) {
           handlePro8StageTimerExpired();
         } else {
           alert("⏰ Hết giờ làm bài! Bạn vẫn có thể xem lại đáp án đã chọn.");
@@ -547,7 +577,7 @@
   }
 
   function updatePro8StageUI() {
-    if (!IS_PRO8) return;
+    if (!IS_PRO8_LIKE) return;
     const bar = document.getElementById("pro8-stage-bar");
     const nextBox = document.getElementById("pro8-stage-next-box");
     const finishStageBtn = document.getElementById("btn-pro8-finish-stage-next");
@@ -565,28 +595,29 @@
     if (bar) bar.style.display = "block";
     if (nextBox) nextBox.style.display = "flex";
 
+    const cfg = getActivePro8StageCfg();
     const st = state.pro8Stage;
     const stageMeta = {
       1: {
         badge: "Giai đoạn 1/3",
-        title: "Lần 1 — Đọc ghi nhớ (Dạng mở • 25 phút)",
-        actionLabel: "▶ Sang Lần 2: Làm bài chốt (15p)",
+        title: `Lần 1 — Đọc ghi nhớ (Dạng mở • ${cfg.s1} phút)`,
+        actionLabel: `▶ Sang Lần 2: Làm bài chốt (${cfg.s2}p)`,
         nextTitle: "👀 Đã đọc ghi nhớ xong Lần 1 (Dạng mở)?",
-        nextSub: "Chuyển sang Lần 2 — Làm bài chốt (Dạng đóng • đếm ngược 15 phút).",
+        nextSub: `Chuyển sang Lần 2 — Làm bài chốt (Dạng đóng • đếm ngược ${cfg.s2} phút).`,
       },
       2: {
         badge: "Giai đoạn 2/3",
-        title: "Lần 2 — Làm bài chốt (Dạng đóng • 15 phút)",
-        actionLabel: "🔧 Nộp & Sang Sửa lỗi nóng (5p)",
+        title: `Lần 2 — Làm bài chốt (Dạng đóng • ${cfg.s2} phút)`,
+        actionLabel: `🔧 Nộp & Sang Sửa lỗi nóng (${cfg.s3}p)`,
         nextTitle: "✍️ Xong Lần 2 — Làm bài chốt?",
-        nextSub: "Chuyển sang Giai đoạn 3 — Sửa lỗi nóng các câu vừa làm sai (5 phút).",
+        nextSub: `Chuyển sang Giai đoạn 3 — Sửa lỗi nóng các câu vừa làm sai (${cfg.s3} phút).`,
       },
       3: {
         badge: "Giai đoạn 3/3",
-        title: "Sửa lỗi nóng (Xem lại câu vừa sai • 5 phút)",
-        actionLabel: "✅ Hoàn thành gói 45p (Nhắc nghỉ 15p)",
-        nextTitle: "🔧 Đã rà xong lỗi nóng (5 phút)?",
-        nextSub: "Bấm hoàn thành gói 45 phút và nghỉ giải lao 15 phút trước khi sang gói tiếp theo.",
+        title: `Sửa lỗi nóng (Xem lại câu vừa sai • ${cfg.s3} phút)`,
+        actionLabel: `✅ Hoàn thành gói ${cfg.total}p (Nhắc nghỉ ${cfg.breakMins}p)`,
+        nextTitle: `🔧 Đã rà xong lỗi nóng (${cfg.s3} phút)?`,
+        nextSub: `Bấm hoàn thành gói ${cfg.total} phút và nghỉ giải lao ${cfg.breakMins} phút trước khi sang gói tiếp theo.`,
       },
     }[st];
 
@@ -604,20 +635,30 @@
     if (nextSubEl) nextSubEl.textContent = stageMeta.nextSub;
     if (nextBtnEl) nextBtnEl.textContent = stageMeta.actionLabel;
 
+    const chipLabels = {
+      1: `1️⃣ Lần 1: Đọc ghi nhớ (${cfg.s1}p mở)`,
+      2: `2️⃣ Lần 2: Làm bài chốt (${cfg.s2}p đóng)`,
+      3: `3️⃣ Sửa lỗi nóng (${cfg.s3}p)`,
+    };
     for (const num of [1, 2, 3]) {
       const chip = document.getElementById(`pro8-chip-${num}`);
       if (!chip) continue;
+      chip.textContent = chipLabels[num];
       chip.classList.toggle("active", num === st);
       chip.classList.toggle("is-done", num < st);
+    }
+
+    if (breakEl) {
+      breakEl.innerHTML = `☕ <strong>Hoàn thành gói ${cfg.total} phút (${cfg.s1}p mở + ${cfg.s2}p đóng + ${cfg.s3}p sửa lỗi)!</strong> Nghỉ giải lao <strong>${cfg.breakMins} phút</strong> để não bộ củng cố trí nhớ trước khi sang gói tiếp theo nhé!`;
     }
 
     if (finishStageBtn) {
       if (st === 2) {
         finishStageBtn.style.display = "inline-flex";
-        finishStageBtn.textContent = "🔧 Sang Giai đoạn 3: Sửa lỗi nóng (5p)";
+        finishStageBtn.textContent = `🔧 Sang Giai đoạn 3: Sửa lỗi nóng (${cfg.s3}p)`;
       } else if (st === 3) {
         finishStageBtn.style.display = "inline-flex";
-        finishStageBtn.textContent = "✅ Hoàn thành gói 45p";
+        finishStageBtn.textContent = `✅ Hoàn thành gói ${cfg.total}p`;
       } else {
         finishStageBtn.style.display = "none";
       }
@@ -625,10 +666,11 @@
   }
 
   function handlePro8StageTimerExpired() {
+    const cfg = getActivePro8StageCfg();
     if (state.pro8Stage === 1) {
       showPro8Alert(
-        `<span>⏰ <strong>Hết 25 phút Đọc ghi nhớ (Lần 1)!</strong> Hãy chuyển sang Lần 2 — Làm bài chốt (15 phút).</span>
-         <button class="btn btn-primary btn-sm" onclick="startPro8Stage(2)">▶ Sang Lần 2 (15p)</button>`,
+        `<span>⏰ <strong>Hết ${cfg.s1} phút Đọc ghi nhớ (Lần 1)!</strong> Hãy chuyển sang Lần 2 — Làm bài chốt (${cfg.s2} phút).</span>
+         <button class="btn btn-primary btn-sm" onclick="startPro8Stage(2)">▶ Sang Lần 2 (${cfg.s2}p)</button>`,
         false
       );
       return;
@@ -636,8 +678,8 @@
     if (state.pro8Stage === 2) {
       renderQuiz();
       showPro8Alert(
-        `<span>⏰ <strong>Hết 15 phút Làm bài chốt (Lần 2)!</strong> Bấm để sang Giai đoạn 3 — Sửa lỗi nóng (5 phút).</span>
-         <button class="btn btn-primary btn-sm" onclick="startPro8Stage(3)">🔧 Sang Sửa lỗi nóng (5p)</button>`,
+        `<span>⏰ <strong>Hết ${cfg.s2} phút Làm bài chốt (Lần 2)!</strong> Bấm để sang Giai đoạn 3 — Sửa lỗi nóng (${cfg.s3} phút).</span>
+         <button class="btn btn-primary btn-sm" onclick="startPro8Stage(3)">🔧 Sang Sửa lỗi nóng (${cfg.s3}p)</button>`,
         false
       );
       checkFinish(true);
@@ -650,63 +692,68 @@
 
   window.completePro8Package = function () {
     stopTimer();
+    const cfg = getActivePro8StageCfg();
     const breakEl = document.getElementById("pro8-break-reminder");
-    if (breakEl) breakEl.style.display = "block";
+    if (breakEl) {
+      breakEl.innerHTML = `☕ <strong>Hoàn thành gói ${cfg.total} phút (${cfg.s1}p mở + ${cfg.s2}p đóng + ${cfg.s3}p sửa lỗi)!</strong> Nghỉ giải lao <strong>${cfg.breakMins} phút</strong> để não bộ củng cố trí nhớ trước khi sang gói tiếp theo nhé!`;
+      breakEl.style.display = "block";
+    }
     const finishStageBtn = document.getElementById("btn-pro8-finish-stage-next");
     if (finishStageBtn) finishStageBtn.style.display = "none";
     const stageNextBox = document.getElementById("pro8-stage-next-box");
     if (stageNextBox) stageNextBox.style.display = "none";
     showPro8Alert(
-      `<span>☕ <strong>Hoàn thành gói 45 phút (25p mở + 15p đóng + 5p sửa lỗi)!</strong> Hãy nghỉ giải lao <strong>15 phút</strong> trước khi học gói tiếp theo.</span>
+      `<span>☕ <strong>Hoàn thành gói ${cfg.total} phút (${cfg.s1}p mở + ${cfg.s2}p đóng + ${cfg.s3}p sửa lỗi)!</strong> Hãy nghỉ giải lao <strong>${cfg.breakMins} phút</strong> trước khi học gói tiếp theo.</span>
        <button class="btn btn-primary btn-sm" onclick="goNextPro6Batch()">⏭️ Sang gói kế tiếp</button>`,
       true
     );
     const banner = document.getElementById("finish-banner");
     const titleEl = document.getElementById("finish-banner-title");
     const sumEl = document.getElementById("finish-summary-text");
-    if (titleEl) titleEl.textContent = "☕ Hoàn thành gói 45 phút — Nghỉ giải lao 15 phút!";
+    if (titleEl) titleEl.textContent = `☕ Hoàn thành gói ${cfg.total} phút — Nghỉ giải lao ${cfg.breakMins} phút!`;
     if (sumEl) {
       const wrongCnt = state.pro8Stage2WrongIds.size;
       sumEl.textContent =
         wrongCnt > 0
-          ? `Bạn đã hoàn thành 3 giai đoạn (25p mở + 15p đóng + 5p sửa ${wrongCnt} câu lỗi nóng). Nghỉ giải lao 15 phút nhé!`
-          : `Bạn đã hoàn thành trọn vẹn 3 giai đoạn của gói 45 phút! Nghỉ giải lao 15 phút nhé!`;
+          ? `Bạn đã hoàn thành 3 giai đoạn (${cfg.s1}p mở + ${cfg.s2}p đóng + ${cfg.s3}p sửa ${wrongCnt} câu lỗi nóng). Nghỉ giải lao ${cfg.breakMins} phút nhé!`
+          : `Bạn đã hoàn thành trọn vẹn 3 giai đoạn của gói ${cfg.total} phút! Nghỉ giải lao ${cfg.breakMins} phút nhé!`;
     }
     updatePro6NextBatchUI();
     if (banner) banner.style.display = "block";
   };
 
   window.startPro8Stage = function (stageNum) {
-    if (!IS_PRO8 || !state.pro8CsFlowActive) return;
+    if (!IS_PRO8_LIKE || !state.pro8CsFlowActive) return;
     hidePro8Alert();
+    const cfg = getActivePro8StageCfg();
     const breakEl = document.getElementById("pro8-break-reminder");
     if (breakEl) breakEl.style.display = "none";
 
     state.pro8Stage = stageNum;
     if (stageNum === 1) {
-      window.setPro6Mode("show", { pro8Minutes: 25, pro8Prefix: "Mở" });
+      window.setPro6Mode("show", { pro8Minutes: cfg.s1, pro8Prefix: "Mở" });
     } else if (stageNum === 2) {
       state.pro8Stage2WrongIds = new Set();
       state.pro8Stage2HasAttempted = true;
-      window.setPro6Mode("hide", { pro8Minutes: 15, pro8Prefix: "Đóng" });
+      window.setPro6Mode("hide", { pro8Minutes: cfg.s2, pro8Prefix: "Đóng" });
     } else if (stageNum === 3) {
       const hotQs = state.baseQuestions.filter(
         (q) => state.pro8Stage2WrongIds.has(q.id) || state.flaggedIds.has(q.id)
       );
       if (hotQs.length > 0) {
         window.setPro6Mode("show_focus", {
-          pro8Minutes: 5,
+          pro8Minutes: cfg.s3,
           pro8Prefix: "Sửa lỗi",
           pro8CustomQs: hotQs,
         });
         showPro8Alert(
-          `<span>🔧 <strong>Giai đoạn 3 — Sửa lỗi nóng (5 phút):</strong> Đang lọc <strong>${hotQs.length} câu</strong> vừa làm sai / đánh dấu 50-50 để bạn chốt lại ngay!</span>`,
+          `<span>🔧 <strong>Giai đoạn 3 — Sửa lỗi nóng (${cfg.s3} phút):</strong> Đang lọc <strong>${hotQs.length} câu</strong> vừa làm sai / đánh dấu 50-50 để bạn chốt lại ngay!</span>`,
           false
         );
       } else {
-        window.setPro6Mode("show", { pro8Minutes: 5, pro8Prefix: "Sửa lỗi" });
+        window.setPro6Mode("show", { pro8Minutes: cfg.s3, pro8Prefix: "Sửa lỗi" });
         showPro8Alert(
-          `<span>🎉 <strong>Tuyệt vời!</strong> Không có câu sai ở Lần 2 — dùng <strong>5 phút</strong> này rà nhanh lại toàn gói rồi bấm Hoàn thành (nghỉ giải lao 15 phút)!</span>
+          `<span>🎉 <strong>Tuyệt vời!</strong> Không có câu sai ở Lần 2 — dùng <strong>${cfg.s3} phút</strong> này rà nhanh lại toàn gói rồi bấm Hoàn thành (nghỉ giải lao ${cfg.breakMins} phút)!</span>
            <button class="btn btn-primary btn-sm" onclick="completePro8Package()">✅ Hoàn thành ngay</button>`,
           true
         );
@@ -716,7 +763,7 @@
   };
 
   window.advancePro8Stage = function () {
-    if (!IS_PRO8 || !state.pro8CsFlowActive) return;
+    if (!IS_PRO8_LIKE || !state.pro8CsFlowActive) return;
     if (state.pro8Stage === 1) window.startPro8Stage(2);
     else if (state.pro8Stage === 2) window.startPro8Stage(3);
     else window.completePro8Package();
@@ -726,14 +773,16 @@
     const packs = buildPro8CsPacks();
     const pack = packs[packIdx];
     if (!pack) return;
+    const cfg = pack.stageCfg || { s1: 25, s2: 15, s3: 5, total: 45, breakMins: 15, isFast: false };
     state.pro6CurrentBatch = null;
     state.pro8CsFlowActive = true;
     state.pro8CurrentPackIdx = packIdx;
+    state.pro8StageCfg = cfg;
     state.pro8Stage2WrongIds = new Set();
     state.pro8Stage2HasAttempted = false;
     state.baseQuestions = [...pack.questions];
-    state.baseTitle = `${pack.label} — ${pack.partsSummary} • 45 phút`;
-    state.baseDurationMinutes = 45;
+    state.baseTitle = `${pack.label} — ${pack.partsSummary} • ${cfg.total} phút`;
+    state.baseDurationMinutes = cfg.total;
     state.quizTitle = state.baseTitle;
     state.pro6SessionWrongIds = new Set();
 
@@ -746,17 +795,18 @@
 
   function getNextPro6BatchInfo() {
     if (!IS_PRO6_LIKE) return null;
-    if (IS_PRO8 && state.pro8CsFlowActive) {
+    if (IS_PRO8_LIKE && state.pro8CsFlowActive) {
       const packs = buildPro8CsPacks();
       const nextIdx = state.pro8CurrentPackIdx + 1;
       if (nextIdx >= 0 && nextIdx < packs.length) {
         const nextPack = packs[nextIdx];
+        const nextCfg = nextPack.stageCfg || { total: 45 };
         return {
           isPro8CsPack: true,
           packIdx: nextIdx,
           count: nextPack.questions.length,
           label: `${nextPack.label} (${nextPack.questions.length} câu)`,
-          fullLabel: `${nextPack.label} (${nextPack.questions.length} câu • 45 phút)`,
+          fullLabel: `${nextPack.label} (${nextPack.questions.length} câu • ${nextCfg.total} phút)`,
         };
       }
       return null;
@@ -782,7 +832,7 @@
       };
     }
 
-    const orderList = IS_PRO8 ? PRO8_CM_ORDER : PRO6_EXAM_ORDER;
+    const orderList = IS_PRO8_LIKE ? PRO8_CM_ORDER : PRO6_EXAM_ORDER;
     const orderIdx = orderList.indexOf(examId);
     if (orderIdx !== -1 && orderIdx + 1 < orderList.length) {
       const nextExamId = orderList[orderIdx + 1];
@@ -799,7 +849,7 @@
         };
       }
     }
-    if (IS_PRO8 && examId === "cm_de4") {
+    if (IS_PRO8_LIKE && examId === "cm_de4") {
       const packs = buildPro8CsPacks();
       if (packs.length > 0) {
         return {
@@ -822,9 +872,9 @@
     const sub = document.getElementById("pro6-next-batch-sub");
     const btnFinish = document.getElementById("btn-pro6-finish-next-batch");
 
-    if (!next || (IS_PRO8 && state.pro8CsFlowActive && state.pro8Stage < 3 && document.getElementById("finish-banner").style.display === "none")) {
+    if (!next || (IS_PRO8_LIKE && state.pro8CsFlowActive && state.pro8Stage < 3 && document.getElementById("finish-banner").style.display === "none")) {
       if (box) box.style.display = "none";
-      if (btnFinish) btnFinish.style.display = next && IS_PRO8 && state.pro8CsFlowActive && state.pro8Stage === 3 ? "inline-flex" : "none";
+      if (btnFinish) btnFinish.style.display = next && IS_PRO8_LIKE && state.pro8CsFlowActive && state.pro8Stage === 3 ? "inline-flex" : "none";
       return;
     }
 
@@ -934,7 +984,7 @@
 
     document.getElementById("finish-banner").style.display = "none";
 
-    if (IS_PRO8 && state.pro8CsFlowActive) {
+    if (IS_PRO8_LIKE && state.pro8CsFlowActive) {
       if (opts.pro8Minutes) {
         startTimer(opts.pro8Minutes, opts.pro8Prefix || "");
       }
@@ -1301,8 +1351,9 @@
       window.startPro3Round(1, true);
       return;
     }
-    if (IS_PRO8 && state.pro8CsFlowActive) {
-      if (!confirm("Bạn muốn làm lại gói 45 phút này từ Giai đoạn 1 (25p mở)?")) return;
+    if (IS_PRO8_LIKE && state.pro8CsFlowActive) {
+      const cfg = getActivePro8StageCfg();
+      if (!confirm(`Bạn muốn làm lại gói ${cfg.total} phút này từ Giai đoạn 1 (${cfg.s1}p mở)?`)) return;
       window.startPro8CsPack(state.pro8CurrentPackIdx);
       return;
     }
@@ -1343,7 +1394,7 @@
       if (optKey === q.answer) {
         state.masteredIds.add(qId);
         if (IS_PRO3) state.pro3LastWrongIds.delete(qId);
-        if (IS_PRO8 && state.pro8CsFlowActive && state.pro8Stage === 2) {
+        if (IS_PRO8_LIKE && state.pro8CsFlowActive && state.pro8Stage === 2) {
           state.pro8Stage2WrongIds.delete(qId);
         }
         // Không tự động xóa khỏi wrongIds; chỉ xóa khi người dùng tự bấm ➖ Xóa trong Bảng Sai & 50/50
@@ -1352,7 +1403,7 @@
         state.masteredIds.delete(qId);
         if (IS_PRO3) state.pro3LastWrongIds.add(qId);
         if (IS_PRO6_LIKE) state.pro6SessionWrongIds.add(qId);
-        if (IS_PRO8 && state.pro8CsFlowActive && state.pro8Stage === 2) {
+        if (IS_PRO8_LIKE && state.pro8CsFlowActive && state.pro8Stage === 2) {
           state.pro8Stage2WrongIds.add(qId);
         }
       }
